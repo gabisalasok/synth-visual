@@ -42,11 +42,11 @@
     ['difference', 'DIFF'], ['exclusion', 'EXCL'], ['overlay', 'OVERLAY'],
   ];
   const SHAPES = ['sine', 'tri', 'square', 'saw', 'rand'];
-  const COLORS = ['#34c759', '#ff2d55', '#0a84ff', '#ff9f0a'];
+  const COLORS = ['#2fb35a', '#e53935', '#0a84ff', '#e89b1c'];
   const CHARSETS = {
     BLOQUES: '█▓▒░●○◆◇■□+x*·',
     BINARIO: '01',
-    ASCII: 'ASCII SYNTH 2026 ~#@&%+=/',
+    ASCII: 'OMNIESFERA 2026 ~#@&%+=/',
     SÍMBOLOS: '+-*/=<>{}[]()|\\^~#@&%$',
   };
 
@@ -105,19 +105,21 @@
     if (toks.length >= 2 && toks.every((t) => /^\d{1,5}$/.test(t))) {
       g = toks.map((n) => String.fromCodePoint(clamp(+n, 33, 65535)));
     } else {
-      g = Array.from(str).filter((ch) => !/\s/.test(ch));
+      g = Array.from(dataStr).filter((ch) => !/\s/.test(ch));
     }
     GL = g.length ? g : Array.from(CHARSETS.BLOQUES);
     GN = GL.length;
   }
 
   /* ---------- render ---------- */
+  const stageWrap = $('#stageWrap');
   const stageEl = $('#stage');
   const cv = $('#cv');
   const ctx = cv.getContext('2d');
   const masterCv = document.createElement('canvas');
   const masterCtx = masterCv.getContext('2d');
   const postRenderer = PostFX.createRenderer();
+  const exportPostRenderer = PostFX.createRenderer();
 
   let W = 0;
   let H = 0;
@@ -136,15 +138,31 @@
   }
   new ResizeObserver(fit).observe(stageEl);
 
+  function seededPrng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   let R, T, D, DI, PU, SZ, HB, CH, CX, CY, LROT, cL, curSize, activeFont;
-  function pick(i) { return GL[((i | 0) % GN + GN) % GN]; }
+  let PX_SCALE = 1;
+  let activePrng = Math.random;
+  let activeGL = GL;
+  let activeGN = GN;
+
+  function pick(i) { return activeGL[((i | 0) % activeGN + activeGN) % activeGN]; }
   function put(i, x, y, s, h, l, a) {
     if (a < 0.04) return;
     if (CH > 0) {
-      x += (Math.random() - 0.5) * CH;
-      y += (Math.random() - 0.5) * CH;
+      x += (activePrng() - 0.5) * CH;
+      y += (activePrng() - 0.5) * CH;
     }
-    const sz = Math.max(6, Math.round(s / 3) * 3);
+    const sz = Math.max(6, Math.round((s * PX_SCALE) / 2) * 2);
     if (sz !== curSize) {
       cL.font = sz + 'px ' + activeFont;
       curSize = sz;
@@ -157,7 +175,7 @@
     const rot = Math.abs(LROT) > 0.001;
     const px = rot ? (Math.hypot(W, H) - W) / 2 : 0;
     const py = rot ? (Math.hypot(W, H) - H) / 2 : 0;
-    let c = cell;
+    let c = cell * PX_SCALE;
     while (((W + 2 * px) / c) * ((H + 2 * py) / c) > 9500) c *= 1.15;
     const i0 = Math.floor(-px / c), i1 = Math.ceil((W + px) / c);
     const j0 = Math.floor(-py / c), j1 = Math.ceil((H + py) / c);
@@ -171,24 +189,25 @@
 
   const FX = {
     flow() {
+      const d = DI * PX_SCALE;
       field(lerp(76, 20, D), (i, j, x, y) => {
-        put(i + j + (T * 3 | 0), x + Math.sin(j * 0.35 + T) * DI * 0.7, y + Math.cos(i * 0.3 + T * 1.1) * DI * 0.7, sp(T * 2 + i + j), i * 4 + j * 4, 52 + Math.sin(T + i * 0.3) * 18, 1);
+        put(i + j + (T * 3 | 0), x + Math.sin(j * 0.35 + T) * d * 0.7, y + Math.cos(i * 0.3 + T * 1.1) * d * 0.7, sp(T * 2 + i + j), i * 4 + j * 4, 52 + Math.sin(T + i * 0.3) * 18, 1);
       });
     },
     tunnel() {
-      const rings = 15, n = Math.round(6 + D * 22), maxR = Math.hypot(W, H) * 0.5;
+      const rings = 15, n = Math.round(6 + D * 22), maxR = Math.hypot(W, H) * 0.5, d = DI * PX_SCALE;
       for (let k = 0; k < rings; k++) {
-        const z = (k / rings + T * 0.12) % 1, r = z * z * maxR * 0.9 + 8;
+        const z = (k / rings + T * 0.12) % 1, r = z * z * maxR * 0.9 + 8 * PX_SCALE;
         for (let j = 0; j < n; j++) {
-          const a = (j / n) * TAU + k * 0.3 + T * 0.2, w = Math.sin(a * 3 + T * 2) * DI * 0.5 * z;
+          const a = (j / n) * TAU + k * 0.3 + T * 0.2, w = Math.sin(a * 3 + T * 2) * d * 0.5 * z;
           put(k + j, CX + Math.cos(a) * (r + w), CY + Math.sin(a) * (r + w), SZ * (0.35 + z * 1.3) * (1 + Math.sin(T * 3 + j) * PU * 0.4), z * 200 + k * 5, 38 + z * 32, clamp(z * 1.6, 0, 1));
         }
       }
     },
     spiral() {
-      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.5;
+      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.5, d = DI * PX_SCALE;
       for (let i = 0; i < N; i++) {
-        const p = i / N, a = p * TAU * 5 + T, r = p * R0 + Math.sin(T * 2 + p * 9) * DI * 0.5;
+        const p = i / N, a = p * TAU * 5 + T, r = p * R0 + Math.sin(T * 2 + p * 9) * d * 0.5;
         put(i + (T * 4 | 0), CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + p * 0.9) * (1 + Math.sin(T * 3 - p * 12) * PU * 0.5), p * 300, 50 + p * 20, 1 - p * 0.4);
       }
     },
@@ -210,15 +229,16 @@
       }
     },
     wave() {
+      const d = DI * PX_SCALE;
       field(lerp(70, 22, D), (i, j, x, y) => {
-        const w1 = Math.sin(i * 0.35 + T * 2) * DI * 0.6, w2 = Math.cos(j * 0.3 + T * 2.6) * DI * 0.4, w3 = Math.sin((i + j) * 0.15 + T) * DI * 0.3;
-        put(i * j + (T * 5 | 0), x + w3 * 0.5, y + w1 + w2, sp(T + i + j), (w1 + w2) * 2 + i * 2, 50 + (w1 + w2) * 0.2, 1);
+        const w1 = Math.sin(i * 0.35 + T * 2) * d * 0.6, w2 = Math.cos(j * 0.3 + T * 2.6) * d * 0.4, w3 = Math.sin((i + j) * 0.15 + T) * d * 0.3;
+        put(i * j + (T * 5 | 0), x + w3 * 0.5, y + w1 + w2, sp(T + i + j), (w1 + w2) * 2 / PX_SCALE + i * 2, 50 + ((w1 + w2) / PX_SCALE) * 0.2, 1);
       });
     },
     kaleido() {
-      const segs = 8, wedge = TAU / segs, n = Math.round(16 + D * 72), R0 = Math.min(W, H) * 0.48;
+      const segs = 8, wedge = TAU / segs, n = Math.round(16 + D * 72), R0 = Math.min(W, H) * 0.48, d = DI * PX_SCALE;
       for (let i = 0; i < n; i++) {
-        const p = i / n, th = p * TAU * 1.5 + T * 0.3, a = Math.abs(((th % wedge) + wedge) % wedge - wedge / 2), r = R0 * (0.12 + p * 0.88) + Math.sin(T * 1.3 + p * 8) * DI * 0.6;
+        const p = i / n, th = p * TAU * 1.5 + T * 0.3, a = Math.abs(((th % wedge) + wedge) % wedge - wedge / 2), r = R0 * (0.12 + p * 0.88) + Math.sin(T * 1.3 + p * 8) * d * 0.6;
         for (let k = 0; k < segs; k++) for (let s = -1; s <= 1; s += 2) {
           const an = k * wedge + a * s;
           put(i + k, CX + Math.cos(an) * r, CY + Math.sin(an) * r, sp(T * 2 + i * 0.4), k * 45 + p * 90, 52 + p * 14, 1);
@@ -226,15 +246,17 @@
       }
     },
     grid() {
+      const dScale = DI * PX_SCALE;
       field(lerp(72, 22, D), (i, j, x, y) => {
-        const dx = x - CX, dy = y - CY, d = Math.hypot(dx, dy) || 1, push = Math.sin(d * 0.018 - T * 2) * DI * 0.55;
-        put((d / 22 | 0) + (T * 3 | 0), x + (dx / d) * push, y + (dy / d) * push, SZ * (1 + Math.sin(d * 0.02 - T * 2) * PU * 0.5), d * 0.35, 50 + Math.sin(d * 0.02 - T * 2) * 16, 1);
+        const dx = x - CX, dy = y - CY, d = (Math.hypot(dx, dy) || 1) / PX_SCALE, push = Math.sin(d * 0.018 - T * 2) * dScale * 0.55;
+        const rawDist = Math.hypot(dx, dy) || 1;
+        put((d / 22 | 0) + (T * 3 | 0), x + (dx / rawDist) * push, y + (dy / rawDist) * push, SZ * (1 + Math.sin(d * 0.02 - T * 2) * PU * 0.5), d * 0.35, 50 + Math.sin(d * 0.02 - T * 2) * 16, 1);
       });
     },
     orbit() {
-      const base = Math.min(W, H) * 0.06;
+      const base = Math.min(W, H) * 0.06, d = DI * PX_SCALE;
       for (let o = 0; o < 7; o++) {
-        const n = Math.round(6 + D * 20) + o * 2, r = base * (o + 1.2) + Math.sin(T + o) * DI * 0.4, dir = o % 2 ? 1 : -1;
+        const n = Math.round(6 + D * 20) + o * 2, r = base * (o + 1.2) + Math.sin(T + o) * d * 0.4, dir = o % 2 ? 1 : -1;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + T * dir * (0.5 + o * 0.12);
           put(i + o, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.7 + Math.sin(T * 2 + o + i) * PU * 0.5), o * 40, 55, 1);
@@ -242,16 +264,16 @@
       }
     },
     plasma() {
-      const cell = lerp(44, 18, D);
+      const cell = lerp(44, 18, D), d = DI * PX_SCALE;
       field(cell, (i, j, x, y) => {
-        const v = Math.sin(i * 0.18 + T) + Math.sin(j * 0.16 + T * 0.7) + Math.sin((i + j) * 0.12 + T * 1.3) + Math.sin(Math.hypot(i - CX / cell, j - CY / cell) * 0.22 - T);
-        put(Math.floor((v + 4) * 1.75), x + v * DI * 0.12, y + v * DI * 0.12, SZ * (1 + v * 0.12 * PU * 2), (v + 4) * 45, 35 + (v + 4) * 7, 1);
+        const v = Math.sin(i * 0.18 + T) + Math.sin(j * 0.16 + T * 0.7) + Math.sin((i + j) * 0.12 + T * 1.3) + Math.sin(Math.hypot(i - CX / (cell * PX_SCALE), j - CY / (cell * PX_SCALE)) * 0.22 - T);
+        put(Math.floor((v + 4) * 1.75), x + v * d * 0.12, y + v * d * 0.12, SZ * (1 + v * 0.12 * PU * 2), (v + 4) * 45, 35 + (v + 4) * 7, 1);
       });
     },
     matrix() {
-      const cw = lerp(44, 18, D), cols = Math.ceil(W / cw) + 1, len = Math.round(8 + D * 12);
+      const cw = lerp(44, 18, D) * PX_SCALE, cols = Math.ceil(W / cw) + 1, len = Math.round(8 + D * 12), d = DI * PX_SCALE;
       for (let c = 0; c < cols; c++) {
-        const h = hash(c + 1), head = (T * (120 + h * 160) + h * H * 5) % (H + len * cw), x = c * cw + Math.sin(T + c) * DI * 0.15;
+        const h = hash(c + 1), head = (T * (120 + h * 160) * PX_SCALE + h * H * 5) % (H + len * cw), x = c * cw + Math.sin(T + c) * d * 0.15;
         for (let k = 0; k < len; k++) {
           const y = head - k * cw * 0.9;
           if (y < -cw || y > H + cw) continue;
@@ -260,20 +282,20 @@
       }
     },
     mandala() {
-      const R0 = Math.min(W, H) * 0.48;
+      const R0 = Math.min(W, H) * 0.48, d = DI * PX_SCALE;
       for (let k = 0; k < 8; k++) {
-        const n = Math.round((8 + k * 4) * (0.5 + D * 0.75)), r = (R0 * (k + 1)) / 8 + Math.sin(T * 1.5 + k) * DI * 0.2;
+        const n = Math.round((8 + k * 4) * (0.5 + D * 0.75)), r = (R0 * (k + 1)) / 8 + Math.sin(T * 1.5 + k) * d * 0.2;
         for (let i = 0; i < n; i++) {
-          const a = (i / n) * TAU + T * 0.25 * (k % 2 ? 1 : -1), w = Math.sin(T * 2 + k + i * 0.7) * DI * 0.18;
+          const a = (i / n) * TAU + T * 0.25 * (k % 2 ? 1 : -1), w = Math.sin(T * 2 + k + i * 0.7) * d * 0.18;
           put(k + i, CX + Math.cos(a) * (r + w), CY + Math.sin(a) * (r + w), SZ * (1 - k * 0.04) * (1 + Math.sin(T * 3 + i) * PU * 0.4), a * 40 + k * 28, 45 + k * 3, 1);
         }
       }
     },
     vortex() {
-      const n = Math.round(32 + D * 120), R0 = Math.min(W, H) * 0.55;
+      const n = Math.round(32 + D * 120), R0 = Math.min(W, H) * 0.55, d = DI * PX_SCALE;
       for (let s = 0; s < 5; s++) {
         for (let i = 0; i < n; i++) {
-          const p = i / n, a = p * TAU * 1.4 + (s / 5) * TAU + T * (s % 2 ? -0.8 : 0.8) + p * p * 3, r = Math.pow(p, 1.15) * R0 + Math.sin(T * 2 + s + p * 10) * DI * 0.3;
+          const p = i / n, a = p * TAU * 1.4 + (s / 5) * TAU + T * (s % 2 ? -0.8 : 0.8) + p * p * 3, r = Math.pow(p, 1.15) * R0 + Math.sin(T * 2 + s + p * 10) * d * 0.3;
           put(i + s * 9, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + p * 0.8) * (1 + Math.sin(T * 2 + i * 0.1) * PU * 0.4), p * 360 + s * 72, 50 + p * 18, 1 - p * 0.5);
         }
       }
@@ -298,13 +320,13 @@
       }
     },
     ripple() {
-      const R0 = Math.hypot(W, H) * 0.5;
+      const R0 = Math.hypot(W, H) * 0.5, d = DI * PX_SCALE;
       for (let c = 0; c < 3; c++) {
         const ox = CX + Math.sin(T * 0.4 + c * 2.1) * W * 0.25, oy = CY + Math.cos(T * 0.33 + c * 1.7) * H * 0.25;
         for (let k = 0; k < 8; k++) {
-          const life = (k / 8 + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6, n = clamp(Math.round((TAU * r) / lerp(46, 22, D)), 8, 96);
+          const life = (k / 8 + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6, n = clamp(Math.round((TAU * r) / (lerp(46, 22, D) * PX_SCALE)), 8, 96);
           for (let i = 0; i < n; i++) {
-            const a = (i / n) * TAU + T * 0.2, rr = r + Math.sin(a * 4 + T * 3) * DI * 0.15;
+            const a = (i / n) * TAU + T * 0.2, rr = r + Math.sin(a * 4 + T * 3) * d * 0.15;
             put(k + i, ox + Math.cos(a) * rr, oy + Math.sin(a) * rr, SZ * (1 + PU * 0.4 * Math.sin(T * 4 + k)), c * 110 + life * 90, 50, 1 - life);
           }
         }
@@ -322,9 +344,13 @@
     return L.cx;
   }
 
-  function renderLayer(L, cw = W, ch = H) {
-    const prevW = W, prevH = H;
+  function renderLayer(L, cw = W, ch = H, pxScale = 1, prng = Math.random, clearFirst = false) {
+    const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng;
     W = cw; H = ch;
+    PX_SCALE = pxScale;
+    activePrng = prng;
+    activeGL = GL;
+    activeGN = GN;
     R = L.eff;
     T = L.t;
     D = R.density / 100;
@@ -332,7 +358,7 @@
     PU = R.pulse / 100;
     SZ = R.scale;
     HB = R.hue + L.hp;
-    CH = R.chaos * 0.6;
+    CH = R.chaos * 0.6 * pxScale;
     CX = W / 2;
     CY = H / 2;
     LROT = L.rot;
@@ -340,9 +366,14 @@
 
     const c = layerCanvas(L, W, H);
     cL = c;
-    c.globalCompositeOperation = 'destination-out';
-    c.fillStyle = 'rgba(0,0,0,' + (1 - R.trail / 100) + ')';
-    c.fillRect(0, 0, W, H);
+    if (clearFirst) {
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, W, H);
+    } else {
+      c.globalCompositeOperation = 'destination-out';
+      c.fillStyle = 'rgba(0,0,0,' + (1 - R.trail / 100) + ')';
+      c.fillRect(0, 0, W, H);
+    }
     c.globalCompositeOperation = 'source-over';
     c.save();
     c.translate(CX, CY);
@@ -353,12 +384,13 @@
     curSize = 0;
     FX[L.effect]();
     c.restore();
-    W = prevW; H = prevH;
+    W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng;
   }
 
   function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch, colScale = 1, skipGlow = false) {
     const rw = colScale < 0.99 ? Math.max(180, Math.round(cw * colScale)) : cw;
     const rh = colScale < 0.99 ? Math.max(110, Math.round(ch * colScale)) : ch;
+    const pxScale = rw / Math.max(1, W);
     if (srcCv.width !== rw || srcCv.height !== rh) {
       srcCv.width = rw;
       srcCv.height = rh;
@@ -370,7 +402,7 @@
 
     layers.forEach((L) => {
       if (!L.on) return;
-      renderLayer(L, rw, rh);
+      renderLayer(L, rw, rh, pxScale);
       srcCtx.globalAlpha = L.eff.opacity / 100;
       srcCtx.globalCompositeOperation = L.blend;
       srcCtx.drawImage(L.cv, 0, 0);
@@ -382,6 +414,109 @@
     targetCtx.globalAlpha = 1;
     targetCtx.drawImage(srcCv, 0, 0, cw, ch);
     postRenderer.render(targetCtx, srcCv, cw, ch, post, colScale, skipGlow);
+  }
+
+  /* ---------- CAPTURA HD EXACTA DIRECTA DESDE CÓDIGO (FRAME CONGELADO) ---------- */
+  function createFrozenSnapshot() {
+    return {
+      refW: Math.max(320, W),
+      refH: Math.max(180, H),
+      time,
+      gl: GL.slice(),
+      post: { ...post, cols: { ...post.cols } },
+      layers: layers.map((L) => ({
+        i: L.i,
+        on: L.on,
+        effect: L.effect,
+        blend: L.blend,
+        eff: { ...L.eff },
+        t: L.t,
+        hp: L.hp,
+        rot: L.rot,
+      })),
+    };
+  }
+
+  function renderFrozenHD(snap, ew, eh) {
+    const outCv = document.createElement('canvas');
+    outCv.width = ew;
+    outCv.height = eh;
+    const outCtx = outCv.getContext('2d');
+
+    const tmpCv = document.createElement('canvas');
+    tmpCv.width = ew;
+    tmpCv.height = eh;
+    const tmpCtx = tmpCv.getContext('2d');
+    tmpCtx.fillStyle = snap.post.bgColor || '#000000';
+    tmpCtx.fillRect(0, 0, ew, eh);
+
+    const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng, prevGL = activeGL, prevGN = activeGN;
+    W = ew;
+    H = eh;
+    PX_SCALE = Math.min(ew / snap.refW, eh / snap.refH);
+    activeGL = snap.gl;
+    activeGN = snap.gl.length || 1;
+    activeFont = PostFX.fontStack(snap.post.font);
+
+    const expLayerCv = document.createElement('canvas');
+    expLayerCv.width = ew;
+    expLayerCv.height = eh;
+    const expLayerCtx = expLayerCv.getContext('2d');
+
+    snap.layers.forEach((L) => {
+      if (!L.on) return;
+      const eff = L.eff;
+      const trailSteps = eff.trail > 15 ? 5 : 1;
+      expLayerCtx.globalCompositeOperation = 'source-over';
+      expLayerCtx.clearRect(0, 0, ew, eh);
+
+      for (let st = trailSteps - 1; st >= 0; st--) {
+        const dtBack = st * 0.022;
+        if (st < trailSteps - 1) {
+          expLayerCtx.globalCompositeOperation = 'destination-out';
+          expLayerCtx.fillStyle = 'rgba(0,0,0,' + (1 - eff.trail / 100) + ')';
+          expLayerCtx.fillRect(0, 0, ew, eh);
+        }
+        R = eff;
+        T = L.t - dtBack * (eff.speed / 100) * 2.5;
+        D = eff.density / 100;
+        DI = eff.distort;
+        PU = eff.pulse / 100;
+        SZ = eff.scale;
+        HB = eff.hue + (L.hp - dtBack * eff.cycle * 2.4);
+        CH = eff.chaos * 0.6 * PX_SCALE;
+        CX = ew / 2;
+        CY = eh / 2;
+        LROT = L.rot - dtBack * (eff.rotation / 100) * 1.5;
+        activePrng = seededPrng((Math.floor(snap.time * 1000) + L.i * 997 + st * 31 + 17) >>> 0);
+        cL = expLayerCtx;
+        curSize = 0;
+
+        expLayerCtx.globalCompositeOperation = 'source-over';
+        expLayerCtx.save();
+        expLayerCtx.translate(CX, CY);
+        expLayerCtx.rotate(LROT);
+        expLayerCtx.translate(-CX, -CY);
+        expLayerCtx.textAlign = 'center';
+        expLayerCtx.textBaseline = 'middle';
+        FX[L.effect]();
+        expLayerCtx.restore();
+      }
+
+      tmpCtx.globalAlpha = eff.opacity / 100;
+      tmpCtx.globalCompositeOperation = L.blend;
+      tmpCtx.drawImage(expLayerCv, 0, 0);
+    });
+
+    W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng; activeGL = prevGL; activeGN = prevGN;
+    tmpCtx.globalAlpha = 1;
+    tmpCtx.globalCompositeOperation = 'source-over';
+
+    outCtx.globalCompositeOperation = 'source-over';
+    outCtx.globalAlpha = 1;
+    outCtx.drawImage(tmpCv, 0, 0);
+    exportPostRenderer.render(outCtx, tmpCv, ew, eh, snap.post, Math.max(1, PX_SCALE * 0.9), false);
+    return outCv;
   }
 
   /* ---------- LFO + automatización ---------- */
@@ -450,7 +585,7 @@
     }));
   }
 
-  /* ---------- UI: ICONOS + TEMA + FULLSCREEN ---------- */
+  /* ---------- UI: ICONOS, TEMA, FULLSCREEN, ZEN & VIDEO REC ---------- */
   function initIcons() {
     setButtonIcon($('#bPrevPreset'), 'prev');
     setButtonIcon($('#bNextPreset'), 'next');
@@ -461,8 +596,9 @@
     setButtonIcon($('#bRandom'), 'random');
     setButtonIcon($('#bUndo'), 'undo');
     setButtonIcon($('#bFrame'), 'camera');
+    setButtonIcon($('#bVideoRec'), 'video');
     setButtonIcon($('#bFull'), 'fullscreen');
-    setButtonIcon($('#bStageFull'), 'fullscreen');
+    setButtonIcon($('#bZen'), 'eyeOff');
     setButtonIcon($('#bTheme'), 'theme');
     setButtonIcon($('#bSwapColors'), 'swap');
     setButtonIcon($('#bResetFx'), 'reset');
@@ -472,34 +608,34 @@
     setButtonIcon($('#bLoop'), 'loop');
   }
 
-  const THEMES = ['auto', 'light', 'dark'];
-  const THEME_NAMES = { auto: 'Tema: Auto', light: 'Tema: Claro', dark: 'Tema: Oscuro' };
-  let theme = 'auto';
+  const THEMES = ['light', 'dark'];
+  const THEME_NAMES = { light: 'Tema: Claro', dark: 'Tema: Oscuro' };
+  let theme = 'light';
   try {
-    const saved = localStorage.getItem('synth-visual-theme');
+    const saved = localStorage.getItem('omniesfera-theme');
     if (THEMES.includes(saved)) theme = saved;
   } catch (_) {}
   function applyTheme(next) {
     theme = next;
     document.documentElement.dataset.theme = theme;
     $('#bTheme').title = THEME_NAMES[theme];
-    try { localStorage.setItem('synth-visual-theme', theme); } catch (_) {}
+    try { localStorage.setItem('omniesfera-theme', theme); } catch (_) {}
   }
-  $('#bTheme').onclick = () => applyTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
+  $('#bTheme').onclick = () => applyTheme(theme === 'light' ? 'dark' : 'light');
   applyTheme(theme);
 
   let isFull = false;
   function syncFullscreenUI() {
-    const nativeFull = document.fullscreenElement === stageEl;
+    const nativeFull = document.fullscreenElement === stageWrap;
     const active = nativeFull || isFull;
-    stageEl.classList.toggle('is-fullscreen', active && !nativeFull);
+    stageWrap.classList.toggle('is-fullscreen', active && !nativeFull);
+    stageEl.classList.toggle('is-fullscreen', active);
     setButtonIcon($('#bFull'), active ? 'exitFull' : 'fullscreen');
-    setButtonIcon($('#bStageFull'), active ? 'exitFull' : 'fullscreen');
     $('#bFull').classList.toggle('on', active);
     setTimeout(fit, 30);
   }
   async function toggleFullscreen() {
-    if (document.fullscreenElement === stageEl) {
+    if (document.fullscreenElement === stageWrap) {
       isFull = false;
       try { await document.exitFullscreen(); } catch (_) {}
       syncFullscreenUI();
@@ -511,17 +647,61 @@
       return;
     }
     isFull = true;
-    if (stageEl.requestFullscreen) {
-      try { await stageEl.requestFullscreen(); } catch (_) {}
+    if (stageWrap.requestFullscreen) {
+      try { await stageWrap.requestFullscreen(); } catch (_) {}
     }
     syncFullscreenUI();
   }
   $('#bFull').onclick = toggleFullscreen;
-  $('#bStageFull').onclick = toggleFullscreen;
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement) isFull = false;
     syncFullscreenUI();
   });
+
+  function toggleZen() {
+    const on = document.body.classList.toggle('is-zen');
+    $('#bZen').classList.toggle('on', on);
+  }
+  $('#bZen').onclick = toggleZen;
+
+  /* ---------- GRABACIÓN DE VIDEO LIMPIO DESDE EL LIENZO ---------- */
+  let mediaRec = null;
+  let recChunks = [];
+  function toggleVideoRec() {
+    if (mediaRec && mediaRec.state === 'recording') {
+      mediaRec.stop();
+      return;
+    }
+    if (typeof cv.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      msg('Tu navegador no admite grabación directa de video');
+      return;
+    }
+    const stream = cv.captureStream(fps);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    recChunks = [];
+    mediaRec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    mediaRec.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+    mediaRec.onstop = () => {
+      document.body.classList.remove('is-recording');
+      $('#bVideoRec').classList.remove('on');
+      const blob = new Blob(recChunks, { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `omniesfera-${W}x${H}.webm`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      msg(`Video guardado (${W}×${H})`);
+    };
+    if (!playing) setPlay(true);
+    document.body.classList.add('is-recording');
+    $('#bVideoRec').classList.add('on');
+    mediaRec.start(200);
+    msg('Grabando video limpio (sin botones)');
+  }
+  $('#bVideoRec').onclick = toggleVideoRec;
 
   /* ---------- UI: MATRIX TABS ---------- */
   function selectMatrixTab(tab) {
@@ -538,7 +718,7 @@
     if (b) selectMatrixTab(b.dataset.mtab);
   };
 
-  /* ---------- UI: COLUMNA IZQUIERDA (CAPAS OSC 1-4) ---------- */
+  /* ---------- UI: 4 VERTICAL LAYER STRIPS (estilo referencia) ---------- */
   const layerCards = [];
   function buildLayerRack() {
     const box = $('#layerRack');
@@ -546,33 +726,37 @@
     layerCards.length = 0;
 
     layers.forEach((L) => {
-      const card = document.createElement('div');
-      card.className = 'layer-mod';
-      card.style.setProperty('--lc', L.color);
+      const strip = document.createElement('div');
+      strip.className = 'hw-strip';
+      strip.style.setProperty('--lc', L.color);
 
       const top = document.createElement('div');
-      top.className = 'layer-top';
+      top.className = 'strip-top';
       const badge = document.createElement('div');
-      badge.className = 'layer-badge';
+      badge.className = 'strip-tag';
       const dot = document.createElement('span'); dot.className = 'layer-dot';
-      const lbl = document.createElement('span'); lbl.textContent = 'CAPA L' + (L.i + 1);
+      const lbl = document.createElement('span'); lbl.textContent = 'L' + (L.i + 1);
       badge.append(dot, lbl);
 
-      const sw = document.createElement('input');
-      sw.type = 'checkbox';
-      sw.className = 'ios-switch';
-      sw.setAttribute('aria-label', 'Activar L' + (L.i + 1));
-      sw.onclick = (e) => e.stopPropagation();
-      sw.onchange = () => {
-        L.on = sw.checked;
+      const pwr = document.createElement('button');
+      pwr.type = 'button';
+      pwr.className = 'pwr-btn';
+      pwr.setAttribute('aria-label', 'Activar L' + (L.i + 1));
+      setButtonIcon(pwr, 'power');
+      pwr.onclick = (e) => {
+        e.stopPropagation();
+        L.on = !L.on;
         syncLayerRack();
       };
-      top.append(badge, sw);
+      top.append(badge, pwr);
 
-      const selects = document.createElement('div');
-      selects.className = 'layer-selects';
+      const oled = document.createElement('div');
+      oled.className = 'oled-box compact';
+      const oTitle = document.createElement('span');
+      oTitle.className = 'oled-title';
+      oTitle.textContent = 'EFECTO';
       const effSel = document.createElement('select');
-      effSel.className = 'ios-select';
+      effSel.className = 'oled-select';
       effSel.setAttribute('aria-label', 'Efecto L' + (L.i + 1));
       EFFECTS.forEach((e) => {
         const o = document.createElement('option');
@@ -590,9 +774,10 @@
         }
         syncLayerRack();
       };
+      oled.append(oTitle, effSel);
 
       const blendSel = document.createElement('select');
-      blendSel.className = 'ios-select';
+      blendSel.className = 'hw-select';
       blendSel.setAttribute('aria-label', 'Mezcla L' + (L.i + 1));
       BLENDS.forEach(([v, t]) => {
         const o = document.createElement('option');
@@ -601,46 +786,46 @@
       });
       blendSel.onclick = (e) => e.stopPropagation();
       blendSel.onchange = () => { L.blend = blendSel.value; };
-      selects.append(effSel, blendSel);
 
       const meters = document.createElement('div');
-      meters.className = 'layer-meters';
+      meters.className = 'v-meters';
       const meterBars = {};
       [['density', 'DEN'], ['speed', 'SPD'], ['distort', 'DST'], ['opacity', 'MIX']].forEach(([pid, short]) => {
         const m = document.createElement('div');
-        m.className = 'l-m';
-        const nm = document.createElement('span'); nm.textContent = short;
+        m.className = 'v-m';
         const tr = document.createElement('i');
         const fill = document.createElement('b');
         tr.appendChild(fill);
-        m.append(nm, tr);
+        const nm = document.createElement('span'); nm.textContent = short;
+        m.append(tr, nm);
         meters.appendChild(m);
         meterBars[pid] = fill;
       });
 
-      card.append(top, selects, meters);
-      card.onclick = () => selectLayer(L.i);
-      box.appendChild(card);
-      layerCards.push({ L, card, sw, effSel, blendSel, meterBars });
+      strip.append(top, oled, blendSel, meters);
+      strip.onclick = () => selectLayer(L.i);
+      box.appendChild(strip);
+      layerCards.push({ L, card: strip, pwr, effSel, blendSel, meterBars });
     });
   }
 
   function syncLayerRack() {
     let activeCount = 0;
-    layerCards.forEach(({ L, card, sw, effSel, blendSel, meterBars }) => {
+    layerCards.forEach(({ L, card, pwr, effSel, blendSel, meterBars }) => {
       if (L.on) activeCount++;
       card.classList.toggle('off', !L.on);
       card.classList.toggle('sel', L.i === sel);
-      sw.checked = L.on;
+      pwr.classList.toggle('on', L.on);
+      pwr.setAttribute('aria-pressed', String(L.on));
       effSel.value = L.effect;
       blendSel.value = L.blend;
       Object.entries(meterBars).forEach(([pid, fill]) => {
         const P = PM[pid];
         const pct = clamp(((L.params[pid] - P.min) / (P.max - P.min)) * 100, 0, 100);
-        fill.style.width = pct.toFixed(0) + '%';
+        fill.style.height = pct.toFixed(0) + '%';
       });
     });
-    $('#layersCount').textContent = `CAPAS ${activeCount}/4`;
+    $('#layersCount').textContent = `${activeCount}/4`;
     const cur = layers[sel];
     $('#layerTitle').textContent = 'CAPA L' + (cur.i + 1);
     $('#activeLayerDot').style.background = cur.color;
@@ -652,7 +837,7 @@
     sel = clamp(i, 0, layers.length - 1);
     syncLayerRack();
     layerKnobs.forEach((k) => k.knob.setColor(layers[sel].color));
-    syncLayerKnobs(true);
+    syncLayerKnobs();
     buildLanes();
   }
 
@@ -664,12 +849,7 @@
     layerKnobs.length = 0;
     PARAMS.forEach((p) => {
       const knob = createKnob({
-        label: p.name,
-        full: p.full,
-        min: p.min,
-        max: p.max,
-        step: 1,
-        def: p.def,
+        label: p.name, full: p.full, min: p.min, max: p.max, step: 1, def: p.def,
         showSlots: true,
         onGrabStart: () => touch.add(sel + p.id),
         onGrabEnd: () => touch.delete(sel + p.id),
@@ -685,17 +865,15 @@
     });
   }
 
-  function syncLayerKnobs(force = false) {
+  function syncLayerKnobs() {
     const L = layers[sel];
     layerKnobs.forEach(({ p, knob }) => {
       knob.setValue(L.params[p.id], L.eff[p.id]);
-      if (force || true) {
-        let mask = 0;
-        lfos.forEach((l, idx) => {
-          if (l.on && l.target === sel + '|' + p.id) mask |= (1 << idx);
-        });
-        knob.setSlots(mask);
-      }
+      let mask = 0;
+      lfos.forEach((l, idx) => {
+        if (l.on && l.target === sel + '|' + p.id) mask |= (1 << idx);
+      });
+      knob.setSlots(mask);
     });
   }
 
@@ -732,6 +910,7 @@
       const o = document.createElement('option'); o.value = v; o.textContent = t;
       $('#expSize').appendChild(o);
     });
+    $('#expSize').value = '1920x1080';
 
     const palBox = $('#palettes');
     PostFX.PALETTES.forEach(([name, sh, li, mid]) => {
@@ -754,7 +933,6 @@
       palBox.appendChild(b);
     });
 
-    // Zoom knob (left column)
     zoomKnob = createKnob({
       label: 'ZOOM', full: 'Zoom', min: 60, max: 160, step: 1, def: 100,
       format: (v) => Math.round(v) + '%',
@@ -762,7 +940,6 @@
     });
     $('#zoomKnobSlot').appendChild(zoomKnob.el);
 
-    // Post Knobs (Revelado Cianotipia card)
     const pkBox = $('#postKnobs');
     const mkPostKnob = (key, spec) => {
       const k = createKnob({
@@ -787,7 +964,6 @@
       mkPostKnob('mix', { label: 'RGB', full: 'Mezcla color original', min: 0, max: 100, step: 1, def: 0, format: (v) => Math.round(v) + '%' })
     );
 
-    // Tone Knobs (Matrix TONO tab)
     $('#toneKnobs').append(
       mkPostKnob('bright', { label: 'BRILLO', min: -100, max: 100, step: 1, def: 0 }),
       mkPostKnob('contrast', { label: 'CONTR', min: -100, max: 100, step: 1, def: 0 }),
@@ -796,7 +972,6 @@
       mkPostKnob('white', { label: 'BLANCO', min: 40, max: 100, step: 1, def: 100, format: (v) => Math.round(v) + '%' })
     );
 
-    // Detail & Finish Knobs (Matrix DETALLE & ACABADO tab)
     $('#detailKnobs').append(
       mkPostKnob('blur', { label: 'BLUR', min: 0, max: 6, step: 1, def: 0 }),
       mkPostKnob('sharp', { label: 'NITID', min: 0, max: 100, step: 1, def: 0 }),
@@ -808,7 +983,6 @@
       mkPostKnob('glow', { label: 'GLOW', min: 0, max: 100, step: 1, def: 0 })
     );
 
-    // Wire switches/selects
     $('#postModeSeg').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -865,7 +1039,6 @@
     $$('#htShapeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.shape === post.shape));
     $$('#symSeg button').forEach((b) => b.classList.toggle('on', b.dataset.sym === post.symmetry));
 
-    // Show relevant knobs for current mode
     postKnobCtl.cols.el.hidden = pm === 'direct';
     postKnobCtl.levels.el.hidden = pm !== 'dither';
     postKnobCtl.screenP.el.hidden = pm !== 'dither' || post.algo !== 'dots';
@@ -961,12 +1134,12 @@
     $('#lfoActiveSwitch').onchange = (e) => {
       lfos[selLfo].on = e.target.checked;
       syncLfoUI();
-      syncLayerKnobs(true);
+      syncLayerKnobs();
     };
     shSel.onchange = (e) => { lfos[selLfo].shape = e.target.value; };
     tgSel.onchange = (e) => {
       lfos[selLfo].target = e.target.value;
-      syncLayerKnobs(true);
+      syncLayerKnobs();
     };
   }
 
@@ -996,7 +1169,6 @@
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    // Subtle center axis
     g.strokeStyle = 'rgba(255,255,255,0.08)';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
@@ -1240,7 +1412,7 @@
     $$('#fpsSeg button').forEach((x) => x.classList.toggle('on', x === b));
   };
 
-  /* ---------- presets / random / proyecto / export ---------- */
+  /* ---------- presets / random / proyecto / export HD ---------- */
   const PRESET_NAMES = Object.keys(PRESETS);
   function syncPresetUI() {
     $('#presetSel').value = PRESET_NAMES.includes(currentPreset) ? currentPreset : '';
@@ -1445,47 +1617,39 @@
 
   function exportDims() {
     const k = $('#expSize').value;
-    if (k === 'stage') return [Math.max(16, W), Math.max(16, H)];
+    if (k === 'stage') {
+      const ew = clamp(Math.max(1920, W * 2), 640, 3840);
+      const eh = Math.max(360, Math.round(ew * (Math.max(1, H) / Math.max(1, W))));
+      return [ew, eh];
+    }
     return k.split('x').map(Number);
   }
 
-  function exportImage() {
-    const [ew, eh] = exportDims();
-    const fmtType = $('#expFmt').value;
-    const outCv = document.createElement('canvas'); outCv.width = ew; outCv.height = eh;
-    const outCtx = outCv.getContext('2d');
-    const tmpCv = document.createElement('canvas'); tmpCv.width = ew; tmpCv.height = eh;
-    const tmpCtx = tmpCv.getContext('2d');
-    const scale = W > 0 ? ew / W : 1;
-    renderSceneTo(outCtx, tmpCv, tmpCtx, ew, eh, Math.max(1, scale * 0.85));
-
+  function downloadHDFromCanvas(outCv, fmtType, ew, eh) {
     const mime = fmtType === 'jpeg' ? 'image/jpeg' : fmtType === 'webp' ? 'image/webp' : 'image/png';
     const ext = fmtType === 'jpeg' ? 'jpg' : fmtType;
     const a = document.createElement('a');
-    a.href = outCv.toDataURL(mime, 0.92);
-    a.download = `synth-visual-${ew}x${eh}.${ext}`;
+    a.href = outCv.toDataURL(mime, 0.96);
+    a.download = `omniesfera-${ew}x${eh}.${ext}`;
     a.click();
-    msg(`Exportado ${ew}×${eh}`);
+    msg(`Frame HD capturado (${ew}×${eh})`);
+  }
+
+  function exportImage() {
+    const snap = createFrozenSnapshot();
+    const [ew, eh] = exportDims();
+    const outCv = renderFrozenHD(snap, ew, eh);
+    downloadHDFromCanvas(outCv, $('#expFmt').value, ew, eh);
   }
 
   function exportTxt() {
+    const snap = createFrozenSnapshot();
     const [ew, eh] = exportDims();
-    const tmpCv = document.createElement('canvas'); tmpCv.width = ew; tmpCv.height = eh;
-    const tmpCtx = tmpCv.getContext('2d');
-    tmpCtx.fillStyle = post.bgColor || '#000000';
-    tmpCtx.fillRect(0, 0, ew, eh);
-    layers.forEach((L) => {
-      if (!L.on) return;
-      renderLayer(L, ew, eh);
-      tmpCtx.globalAlpha = L.eff.opacity / 100;
-      tmpCtx.globalCompositeOperation = L.blend;
-      tmpCtx.drawImage(L.cv, 0, 0);
-    });
-    tmpCtx.globalAlpha = 1; tmpCtx.globalCompositeOperation = 'source-over';
-    const { cols, rows, text } = postRenderer.exportAsciiText(tmpCv, ew, eh, post);
+    const outCv = renderFrozenHD(snap, ew, eh);
+    const { cols, rows, text } = exportPostRenderer.exportAsciiText(outCv, ew, eh, snap.post);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `synth-visual-${cols}x${rows}.txt`; a.click();
+    const a = document.createElement('a'); a.href = url; a.download = `omniesfera-${cols}x${rows}.txt`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     msg(`ASCII ${cols}×${rows} exportado`);
   }
@@ -1498,11 +1662,10 @@
   function openModal(kind) {
     const act = $('#mAct');
     act.replaceChildren();
-    modal.hidden = false;
     const mk = (txt, fn, cls) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ios-btn' + (cls ? ' ' + cls : '');
+      b.className = 'hw-btn' + (cls ? ' ' + cls : '');
       b.textContent = txt;
       b.onclick = fn;
       act.appendChild(b);
@@ -1510,13 +1673,19 @@
     };
     const ta = $('#mText'), img = $('#mImg');
     if (kind === 'frame') {
-      $('#mTitle').textContent = 'Frame capturado';
-      $('#mHelp').textContent = 'Descargá el PNG al instante.';
+      const snap = createFrozenSnapshot();
+      const ew = clamp(Math.max(1920, snap.refW * 2), 1280, 3840);
+      const eh = Math.max(480, Math.round(ew * (snap.refH / snap.refW)));
+      const outCv = renderFrozenHD(snap, ew, eh);
+      const dataUrl = outCv.toDataURL('image/png');
+
+      $('#mTitle').textContent = `Frame HD exacto · ${ew} × ${eh}`;
+      $('#mHelp').textContent = 'Generado directamente desde código al instante de captura, sin movimiento ni pérdida de detalle.';
       ta.hidden = true; img.hidden = false;
-      img.src = cv.toDataURL('image/png');
-      mk('Descargar PNG', () => {
-        const a = document.createElement('a'); a.href = img.src; a.download = 'synth-visual.png'; a.click();
-      }, 'primary');
+      img.src = dataUrl;
+      mk('Descargar PNG', () => downloadHDFromCanvas(outCv, 'png', ew, eh), 'primary');
+      mk('JPG', () => downloadHDFromCanvas(outCv, 'jpeg', ew, eh));
+      mk('WEBP', () => downloadHDFromCanvas(outCv, 'webp', ew, eh));
     } else {
       $('#mTitle').textContent = 'Proyecto JSON';
       $('#mHelp').textContent = 'Copiá el JSON o pegá uno para cargar tu escena.';
@@ -1533,6 +1702,7 @@
       }, 'primary');
     }
     mk('Cerrar', () => { modal.hidden = true; });
+    modal.hidden = false;
   }
   $('#file').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -1565,6 +1735,7 @@
     if (['input', 'textarea', 'select'].includes(tag)) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
+    else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); toggleZen(); }
     else if (e.key >= '1' && e.key <= '4') selectLayer(+e.key - 1);
   });
 

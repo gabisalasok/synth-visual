@@ -31,7 +31,7 @@ test('saneamiento de colores, rampas, datos y nombres de archivo', () => {
   assert.equal(Sec.sanitizeRamp('abc\u0000\u0007def'), 'abcdef');
   assert.equal(Sec.sanitizeDataStr('01\u0000\u0008'), '01');
   assert.equal(Sec.sanitizeFilename('../../etc/passwd.json'), 'passwd');
-  assert.equal(Sec.sanitizeFilename('CON.png'), 'synth-visual');
+  assert.equal(Sec.sanitizeFilename('CON.png'), 'omniesfera');
 });
 
 test('auditoría estática: CSP estricto, sin eval/innerHTML/red ni rutas locales expuestas', () => {

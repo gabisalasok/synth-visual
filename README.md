@@ -1,12 +1,11 @@
-# Synth Visual
+# OMNIESFERA
 
-Sintetizador visual de caracteres y revelado Cianotipia en el navegador, con interfaz limpia estilo iOS (modo claro/oscuro adaptable):
+Sintetizador visual generativo y revelado Cianotipia en el navegador, con interfaz vertical minimalista clara/oscura:
 
-- **Síntesis generativa:** 4 capas, 16 efectos, 6 modos de mezcla, 4 LFOs y línea de tiempo con automatización.
+- **Síntesis generativa:** 4 capas, 16 efectos vectoriales, 6 modos de mezcla, 4 LFOs y línea de tiempo con automatización.
 - **Revelado Cianotipia en tiempo real:** modos **Directo**, **Tramado (Dither)** (Atkinson, Floyd–Steinberg, Bayer 4×4/8×8, Puntos, Ruido, Umbral), **ASCII por luminancia** y **Halftone** (Punto, Cuadrado, Rombo, Línea).
-- **Color, tono y óptica:** 8 paletas listas, bitono/tritono, mezcla RGB, brillo/contraste/gamma/autoniveles, Sobel/desenfoque/nitidez, scanlines, grano, viñeta, glow, simetría y zoom.
-- **Random completo y acotado:** aleatoriza toda la escena y el revelado respetando topes seguros de rendimiento (`src/random.js`) para evitar saturar GPU/CPU, con botón **Deshacer**.
-- **Exportación local:** PNG, JPG, WEBP en tamaños estándar (hasta 2048×2048), `.txt` ASCII y proyectos JSON.
+- **Captura HD exacta desde código y Video limpio:** captura el frame exacto congelado recalculado matemáticamente en HD (PNG/JPG/WEBP), exportación `.txt` ASCII y grabación directa de video desde el lienzo sin botones ni superposiciones.
+- **Random acotado por presupuesto CPU/GPU:** aleatoriza la escena completa respetando topes seguros (`src/random.js`) y gobernador dinámico `< 200%` CPU, con botón **Deshacer**.
 
 **Usar:** https://gabisalasok.github.io/synth-visual/
 

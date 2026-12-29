@@ -29,7 +29,7 @@
     return cleaned.trim().length > 0 ? cleaned : fallback;
   }
 
-  function sanitizeFilename(name, fallback = 'synth-visual') {
+  function sanitizeFilename(name, fallback = 'omniesfera') {
     const raw = String(name || '').split(/[\\/]/).pop() || '';
     const noExt = raw.replace(/\.[^.]+$/, '');
     const cleaned = noExt

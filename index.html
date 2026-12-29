@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="es" data-theme="auto">
+<html lang="es" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Synth Visual</title>
+<title>OMNIESFERA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
 <div id="app">
-  <!-- TOP HEADER BAR (Massive Studio Header + iOS Glass) -->
-  <header id="top" class="ios-bar">
-    <div class="bar-group">
-      <div class="brand">SYNTH <span>VISUAL</span></div>
+  <!-- TOP BRAND HEADER (ULTRA-MINIMAL) -->
+  <header id="top" class="omni-bar">
+    <div class="bar-left">
+      <div class="brand">OMNIESFERA</div>
       <div class="preset-nav" aria-label="Selector de presets">
         <button type="button" id="bPrevPreset" class="icon-btn sm" title="Preset anterior" aria-label="Preset anterior"></button>
         <select id="presetSel" aria-label="Preset"></select>
@@ -24,257 +24,248 @@
       </div>
     </div>
 
-    <div class="bar-group telemetry">
-      <span id="layersCount" class="tel-pill">CAPAS 2/4</span>
-      <div class="cpu-meter" title="Uso de recursos frente al presupuesto por cuadro">
+    <div class="bar-right">
+      <span id="msg" role="status" aria-live="polite"></span>
+      <span id="layersCount" class="tel-pill">2/4</span>
+      <div class="cpu-meter" title="Uso de recursos por cuadro">
         <span class="cpu-lbl">CPU</span>
         <div class="cpu-track"><i id="cpuBar"></i></div>
         <output id="load">0%</output>
       </div>
-      <div class="ios-pill-group" id="fpsSeg" aria-label="FPS">
+      <div class="seg-mini" id="fpsSeg" aria-label="FPS">
         <button type="button" data-fps="30">30</button>
         <button type="button" data-fps="60" class="on">60</button>
       </div>
-      <span id="msg" role="status" aria-live="polite"></span>
-    </div>
-
-    <div class="bar-group actions">
-      <div class="icon-cluster" role="group" aria-label="Transporte">
-        <button type="button" id="bPlayTop" class="icon-btn primary" title="Reproducir / Pausar (Espacio)" aria-label="Reproducir o pausar"></button>
-        <button type="button" id="bStopTop" class="icon-btn" title="Detener y volver al inicio" aria-label="Detener"></button>
-        <button type="button" id="bRecTop" class="icon-btn rec" title="Grabar automatización" aria-label="Grabar"></button>
-        <button type="button" id="bLoopTop" class="icon-btn" title="Bucle" aria-label="Bucle"></button>
-      </div>
-      <div class="icon-cluster" role="group" aria-label="Escena y pantalla">
-        <button type="button" id="bRandom" class="icon-btn" title="Random completo acotado" aria-label="Random"></button>
-        <button type="button" id="bUndo" class="icon-btn" title="Deshacer último Random" aria-label="Deshacer Random" disabled></button>
-        <button type="button" id="bFrame" class="icon-btn" title="Capturar frame PNG" aria-label="Capturar frame"></button>
-        <button type="button" id="bFull" class="icon-btn" title="Video a pantalla completa (F)" aria-label="Pantalla completa"></button>
-        <button type="button" id="bTheme" class="icon-btn" title="Tema: Auto / Claro / Oscuro" aria-label="Cambiar tema"></button>
-      </div>
+      <button type="button" id="bTheme" class="icon-btn sm" title="Claro / Oscuro / Auto" aria-label="Cambiar tema"></button>
     </div>
   </header>
 
-  <!-- 3-COLUMN SYSTEMATIC MASSIVE CONSOLE -->
+  <!-- VERTICAL WORKSPACE: PREVIEW ON TOP + MODULAR HARDWARE RACK BELOW -->
   <main id="workspace">
-    <!-- COLUMNA IZQUIERDA: 4 CAPAS (OSC 1-4) + DATA & ÓPTICA -->
-    <section id="colLeft" class="rack-col" aria-label="Generadores y fuente">
-      <div class="module-group" id="layerRack"></div>
+    <!-- 1. STAGE / PREVIEW (ARRIBA) -->
+    <section id="stageWrap" aria-label="Vista previa">
+      <!-- Barra flotante por encima de la vista previa (excluida de capturas HD, videos y modo limpio) -->
+      <div id="stageOverlay" class="stage-overlay" role="toolbar" aria-label="Controles de vista previa">
+        <div class="overlay-pill">
+          <button type="button" id="bPlayTop" class="icon-btn primary" title="Reproducir / Pausar (Espacio)" aria-label="Reproducir o pausar"></button>
+          <button type="button" id="bStopTop" class="icon-btn" title="Detener y volver al inicio" aria-label="Detener"></button>
+          <button type="button" id="bRecTop" class="icon-btn rec" title="Grabar automatización" aria-label="Grabar automatización"></button>
+          <button type="button" id="bLoopTop" class="icon-btn" title="Bucle" aria-label="Bucle"></button>
+        </div>
+        <div class="overlay-pill">
+          <button type="button" id="bRandom" class="icon-btn" title="Random completo acotado" aria-label="Random"></button>
+          <button type="button" id="bUndo" class="icon-btn" title="Deshacer último Random" aria-label="Deshacer Random" disabled></button>
+        </div>
+        <div class="overlay-pill">
+          <button type="button" id="bFrame" class="icon-btn" title="Capturar frame HD exacto desde código" aria-label="Capturar frame HD"></button>
+          <button type="button" id="bVideoRec" class="icon-btn rec" title="Grabar video limpio (sin botones)" aria-label="Grabar video limpio"></button>
+          <button type="button" id="bFull" class="icon-btn" title="Pantalla completa limpia (F)" aria-label="Pantalla completa"></button>
+          <button type="button" id="bZen" class="icon-btn" title="Ocultar controles sobre vista previa (H)" aria-label="Ocultar controles"></button>
+        </div>
+      </div>
 
-      <div class="mod-card" id="dataMod">
-        <div class="mod-head">
-          <span class="mod-title">DATA &amp; ÓPTICA</span>
+      <div id="stage">
+        <canvas id="cv" aria-label="Lienzo visual OMNIESFERA"></canvas>
+        <div id="hud" class="hud-pill"></div>
+      </div>
+    </section>
+
+    <!-- 2. ROW 1: 5 VERTICAL MODULES (L1-L4 + DATA & OPTICS, estilo Baby Audio) -->
+    <section id="stripsRow" class="strips-grid" aria-label="Generadores y fuente">
+      <div id="layerRack" class="layer-strips"></div>
+
+      <div class="hw-strip" id="dataMod">
+        <div class="strip-top">
+          <span class="strip-tag">OPTICS</span>
           <label class="color-dot" title="Color de fondo">
             <span>BG</span>
             <input type="color" id="fxBg">
           </label>
         </div>
-        <input type="text" id="data" class="ios-input" value="ASCII SYNTH 2026 ~#@&%+=/" spellcheck="false" aria-label="Fuente de caracteres">
+        <div class="oled-box compact">
+          <span class="oled-title">DATA / SYM</span>
+          <input type="text" id="data" class="oled-input" value="ASCII SYNTH 2026 ~#@&%+=/" spellcheck="false" aria-label="Fuente de caracteres">
+        </div>
         <div class="chip-row" id="charsets"></div>
-        <div class="optics-row">
-          <div class="optics-left">
-            <span class="mini-lbl">SIMETRÍA</span>
-            <div class="ios-seg compact" id="symSeg" role="group" aria-label="Simetría"></div>
-          </div>
+        <div class="optics-foot">
+          <div class="seg-mini full" id="symSeg" role="group" aria-label="Simetría"></div>
           <div id="zoomKnobSlot"></div>
         </div>
       </div>
     </section>
 
-    <!-- COLUMNA CENTRAL: PERILLAS CAPA + REVELADO CIANOTIPIA + MATRIZ CENTRAL -->
-    <section id="colCenter" class="rack-col" aria-label="Procesamiento y matriz">
-      <div class="top-modules">
-        <!-- MÓDULO: 11 PERILLAS DE CAPA ACTIVA -->
-        <div class="mod-card" id="layerKnobsCard">
-          <div class="mod-head">
-            <div class="mod-title-row">
-              <span class="layer-dot" id="activeLayerDot"></span>
-              <strong id="layerTitle">CAPA L1</strong>
-            </div>
-            <span class="sub">Doble click = reset</span>
+    <!-- 3. ROW 2: LAYER KNOBS + REVELADO CIANOTIPIA -->
+    <section id="midRow" class="mid-grid" aria-label="Parámetros y revelado">
+      <div class="hw-card" id="layerKnobsCard">
+        <div class="card-head">
+          <div class="mod-title-row">
+            <span class="layer-dot" id="activeLayerDot"></span>
+            <strong id="layerTitle">CAPA L1</strong>
           </div>
-          <div id="faders" class="knob-grid"></div>
+          <span class="sub">Doble click = reset</span>
+        </div>
+        <div id="faders" class="knob-grid"></div>
+      </div>
+
+      <div class="hw-card" id="cianoCard">
+        <div class="card-head">
+          <strong class="mod-title">REVELADO CIANOTIPIA</strong>
+          <label class="hw-switch-row">
+            <span>Paleta</span>
+            <input type="checkbox" id="fxPaletteOn" class="hw-switch">
+          </label>
         </div>
 
-        <!-- MÓDULO: REVELADO CIANOTIPIA -->
-        <div class="mod-card" id="cianoCard">
-          <div class="mod-head">
-            <strong class="mod-title">REVELADO CIANOTIPIA</strong>
-            <label class="ios-switch-row">
-              <span>Paleta</span>
-              <input type="checkbox" id="fxPaletteOn" class="ios-switch">
-            </label>
-          </div>
-
-          <div class="ios-seg compact" id="postModeSeg" role="group" aria-label="Modo de trama">
+        <div class="oled-bar">
+          <div class="seg-oled" id="postModeSeg" role="group" aria-label="Modo de trama">
             <button type="button" data-pm="direct" class="on">Directo</button>
             <button type="button" data-pm="dither">Tramado</button>
             <button type="button" data-pm="ascii">ASCII</button>
             <button type="button" data-pm="halftone">Halftone</button>
           </div>
-
-          <!-- Opciones dinámicas por modo -->
-          <div class="mode-strip" data-for="dither" hidden>
-            <select id="fxAlgo" class="ios-select" aria-label="Algoritmo dither"></select>
-          </div>
-          <div class="mode-strip" data-for="ascii" hidden>
-            <select id="fxRamp" class="ios-select" aria-label="Rampa ASCII">
-              <option value="classic">Clásico</option>
-              <option value="detailed">Detallado</option>
-              <option value="blocks">Bloques</option>
-              <option value="minimal">Mínimo</option>
-              <option value="symbols">Símbolos</option>
-              <option value="custom">Personalizada</option>
-            </select>
-            <select id="fxFont" class="ios-select" aria-label="Tipografía"></select>
-            <input type="text" id="fxCustomRamp" class="ios-input" maxlength="80" spellcheck="false" aria-label="Rampa personalizada" hidden>
-          </div>
-          <div class="mode-strip" data-for="halftone" hidden>
-            <div class="ios-seg compact" id="htShapeSeg" role="group" aria-label="Forma halftone"></div>
-          </div>
-
-          <!-- Perillas compactas de Revelado -->
-          <div id="postKnobs" class="knob-grid compact"></div>
-
-          <!-- Paletas + Colores -->
-          <div class="palette-grid" id="palettes"></div>
-          <div class="color-bar">
-            <label class="color-dot" title="Sombras"><span>S</span><input type="color" id="fxSh"></label>
-            <label class="color-dot" title="Medios"><span>M</span><input type="color" id="fxMid"></label>
-            <label class="color-dot" title="Luces"><span>L</span><input type="color" id="fxLi"></label>
-            <button type="button" id="bSwapColors" class="icon-btn sm" title="Intercambiar sombras y luces" aria-label="Intercambiar colores"></button>
-            <label class="mini-chk"><input type="checkbox" id="fxUseMid"><span>3T</span></label>
-            <label class="mini-chk"><input type="checkbox" id="fxGradInk"><span>Grad</span></label>
-          </div>
         </div>
-      </div>
 
-      <!-- VENTANA CENTRAL TABBED MATRIX (estilo Massive OSC/KTR/ROUTING) -->
-      <div class="mod-card matrix-card" id="matrixWin">
-        <nav class="matrix-tabs" id="matrixTabs" role="tablist" aria-label="Matriz de modulación y efectos">
-          <button type="button" role="tab" data-mtab="lfo" aria-selected="true" class="on">LFO 1–4</button>
-          <button type="button" role="tab" data-mtab="tl" aria-selected="false">TIMELINE</button>
-          <button type="button" role="tab" data-mtab="tone" aria-selected="false">TONO</button>
-          <button type="button" role="tab" data-mtab="detail" aria-selected="false">DETALLE &amp; ACABADO</button>
-          <button type="button" role="tab" data-mtab="out" aria-selected="false">SALIDA &amp; JSON</button>
-        </nav>
+        <div class="mode-strip" data-for="dither" hidden>
+          <select id="fxAlgo" class="hw-select" aria-label="Algoritmo dither"></select>
+        </div>
+        <div class="mode-strip" data-for="ascii" hidden>
+          <select id="fxRamp" class="hw-select" aria-label="Rampa ASCII">
+            <option value="classic">Clásico</option>
+            <option value="detailed">Detallado</option>
+            <option value="blocks">Bloques</option>
+            <option value="minimal">Mínimo</option>
+            <option value="symbols">Símbolos</option>
+            <option value="custom">Personalizada</option>
+          </select>
+          <select id="fxFont" class="hw-select" aria-label="Tipografía"></select>
+          <input type="text" id="fxCustomRamp" class="hw-input" maxlength="80" spellcheck="false" aria-label="Rampa personalizada" hidden>
+        </div>
+        <div class="mode-strip" data-for="halftone" hidden>
+          <div class="seg-mini full" id="htShapeSeg" role="group" aria-label="Forma halftone"></div>
+        </div>
 
-        <div class="matrix-body">
-          <!-- TAB LFO -->
-          <section class="mpane" id="mpane-lfo" role="tabpanel">
-            <div class="lfo-slots" id="lfoSlots" role="tablist" aria-label="Ranuras LFO"></div>
-            <div class="lfo-editor" id="lfoEditor">
-              <div class="lfo-scope-wrap">
-                <canvas id="lfoScope"></canvas>
-                <div class="lfo-meta">
-                  <label class="ios-switch-row">
-                    <span>Activo</span>
-                    <input type="checkbox" id="lfoActiveSwitch" class="ios-switch">
-                  </label>
-                  <select id="lfoShapeSel" class="ios-select" aria-label="Forma de onda LFO"></select>
-                  <select id="lfoTargetSel" class="ios-select" aria-label="Destino LFO"></select>
-                </div>
-              </div>
-              <div id="lfoKnobs" class="knob-grid compact"></div>
-            </div>
-          </section>
+        <div id="postKnobs" class="knob-grid compact"></div>
 
-          <!-- TAB TIMELINE -->
-          <section class="mpane" id="mpane-tl" role="tabpanel" hidden>
-            <div id="tl">
-              <div class="tl-bar">
-                <div class="icon-cluster">
-                  <button type="button" id="bPlay" class="icon-btn sm primary" title="Reproducir / Pausar" aria-label="Reproducir o pausar"></button>
-                  <button type="button" id="bStop" class="icon-btn sm" title="Detener" aria-label="Detener"></button>
-                  <button type="button" id="bRec" class="icon-btn sm rec" title="Grabar automatización" aria-label="Grabar"></button>
-                  <button type="button" id="bLoop" class="icon-btn sm" title="Bucle" aria-label="Bucle"></button>
-                </div>
-                <div class="ios-pill-group" id="modeSeg">
-                  <button type="button" data-m="linear" class="on">Lin</button>
-                  <button type="button" data-m="smooth">Smooth</button>
-                  <button type="button" data-m="step">Step</button>
-                </div>
-                <button type="button" id="bSnap" class="ios-btn small">Snap</button>
-                <output id="clock">00:00.0</output>
-                <label class="dur-lbl" for="dur">DUR <input type="number" id="dur" min="5" max="300" step="5" value="30">s</label>
-                <span class="tl-title">Auto · <b id="tlLayer">L1</b></span>
-              </div>
-              <div id="lanes-scroll">
-                <div id="lanes-inner">
-                  <div class="ruler-row"><div class="lane-label">TIEMPO</div><div class="ruler-wrap"><canvas id="ruler"></canvas></div></div>
-                  <div id="lanes"></div>
-                  <div id="playhead"></div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- TAB TONO -->
-          <section class="mpane" id="mpane-tone" role="tabpanel" hidden>
-            <div id="toneKnobs" class="knob-grid compact"></div>
-            <div class="toggle-bar">
-              <label class="ios-switch-row"><span>Autoniveles</span><input type="checkbox" id="fxAuto" class="ios-switch"></label>
-              <label class="ios-switch-row"><span>Invertir</span><input type="checkbox" id="fxInvert" class="ios-switch"></label>
-              <button type="button" id="bResetFx" class="icon-btn sm" title="Restablecer revelado" aria-label="Restablecer revelado"></button>
-            </div>
-          </section>
-
-          <!-- TAB DETALLE & ACABADO -->
-          <section class="mpane" id="mpane-detail" role="tabpanel" hidden>
-            <div id="detailKnobs" class="knob-grid compact"></div>
-          </section>
-
-          <!-- TAB SALIDA & JSON -->
-          <section class="mpane" id="mpane-out" role="tabpanel" hidden>
-            <div class="out-grid">
-              <label class="ios-field">
-                <span>Tamaño exportación</span>
-                <select id="expSize" class="ios-select"></select>
-              </label>
-              <label class="ios-field">
-                <span>Formato</span>
-                <select id="expFmt" class="ios-select">
-                  <option value="png">PNG</option>
-                  <option value="jpeg">JPG</option>
-                  <option value="webp">WEBP</option>
-                </select>
-              </label>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="bExportImg" class="ios-btn primary">Exportar imagen</button>
-              <button type="button" id="bExportTxt" class="ios-btn" hidden>Exportar .txt</button>
-              <button type="button" id="bProject" class="ios-btn">JSON proyecto</button>
-            </div>
-          </section>
+        <div class="palette-grid" id="palettes"></div>
+        <div class="color-bar">
+          <label class="color-dot" title="Sombras"><span>S</span><input type="color" id="fxSh"></label>
+          <label class="color-dot" title="Medios"><span>M</span><input type="color" id="fxMid"></label>
+          <label class="color-dot" title="Luces"><span>L</span><input type="color" id="fxLi"></label>
+          <button type="button" id="bSwapColors" class="icon-btn sm" title="Intercambiar sombras y luces" aria-label="Intercambiar colores"></button>
+          <label class="mini-chk"><input type="checkbox" id="fxUseMid"><span>3T</span></label>
+          <label class="mini-chk"><input type="checkbox" id="fxGradInk"><span>Grad</span></label>
         </div>
       </div>
     </section>
 
-    <!-- COLUMNA DERECHA: VISOR VIDEO + MACROS / PRESETS -->
-    <section id="colRight" class="rack-col" aria-label="Monitor y presets">
-      <div id="stage">
-        <canvas id="cv" aria-label="Lienzo de síntesis visual"></canvas>
-        <div id="hud"></div>
-        <button type="button" id="bStageFull" class="stage-full-btn" title="Video a pantalla completa (F)" aria-label="Pantalla completa"></button>
-      </div>
+    <!-- 4. ROW 3: MATRIZ CENTRAL (LFO, TIMELINE, TONO, DETALLE, PRESETS, SALIDA) -->
+    <section class="hw-card matrix-card" id="matrixWin" aria-label="Matriz y exportación">
+      <nav class="matrix-tabs" id="matrixTabs" role="tablist" aria-label="Secciones de matriz">
+        <button type="button" role="tab" data-mtab="lfo" aria-selected="true" class="on">LFO 1–4</button>
+        <button type="button" role="tab" data-mtab="tl" aria-selected="false">TIMELINE</button>
+        <button type="button" role="tab" data-mtab="tone" aria-selected="false">TONO</button>
+        <button type="button" role="tab" data-mtab="detail" aria-selected="false">DETALLE &amp; ACABADO</button>
+        <button type="button" role="tab" data-mtab="presets" aria-selected="false">PRESETS</button>
+        <button type="button" role="tab" data-mtab="out" aria-selected="false">SALIDA &amp; JSON</button>
+      </nav>
 
-      <div class="mod-card" id="macroCard">
-        <div class="mod-head">
-          <strong class="mod-title">MACROS / PRESETS</strong>
-          <span class="sub">1 click = escena + revelado</span>
-        </div>
-        <div class="preset-grid" id="presetGrid"></div>
+      <div class="matrix-body">
+        <section class="mpane" id="mpane-lfo" role="tabpanel">
+          <div class="lfo-slots" id="lfoSlots" role="tablist" aria-label="Ranuras LFO"></div>
+          <div class="lfo-editor" id="lfoEditor">
+            <div class="oled-box">
+              <canvas id="lfoScope"></canvas>
+              <div class="lfo-meta">
+                <label class="hw-switch-row">
+                  <span>Activo</span>
+                  <input type="checkbox" id="lfoActiveSwitch" class="hw-switch">
+                </label>
+                <select id="lfoShapeSel" class="oled-select" aria-label="Forma de onda LFO"></select>
+                <select id="lfoTargetSel" class="oled-select" aria-label="Destino LFO"></select>
+              </div>
+            </div>
+            <div id="lfoKnobs" class="knob-grid two"></div>
+          </div>
+        </section>
+
+        <section class="mpane" id="mpane-tl" role="tabpanel" hidden>
+          <div id="tl" class="oled-box">
+            <div class="tl-bar">
+              <div class="icon-cluster dark">
+                <button type="button" id="bPlay" class="icon-btn sm primary" title="Reproducir / Pausar" aria-label="Reproducir o pausar"></button>
+                <button type="button" id="bStop" class="icon-btn sm" title="Detener" aria-label="Detener"></button>
+                <button type="button" id="bRec" class="icon-btn sm rec" title="Grabar automatización" aria-label="Grabar"></button>
+                <button type="button" id="bLoop" class="icon-btn sm" title="Bucle" aria-label="Bucle"></button>
+              </div>
+              <div class="seg-mini dark" id="modeSeg">
+                <button type="button" data-m="linear" class="on">Lin</button>
+                <button type="button" data-m="smooth">Smooth</button>
+                <button type="button" data-m="step">Step</button>
+              </div>
+              <button type="button" id="bSnap" class="hw-btn small dark">Snap</button>
+              <output id="clock">00:00.0</output>
+              <label class="dur-lbl" for="dur">DUR <input type="number" id="dur" min="5" max="300" step="5" value="30">s</label>
+              <span class="tl-title">Auto · <b id="tlLayer">L1</b></span>
+            </div>
+            <div id="lanes-scroll">
+              <div id="lanes-inner">
+                <div class="ruler-row"><div class="lane-label">TIEMPO</div><div class="ruler-wrap"><canvas id="ruler"></canvas></div></div>
+                <div id="lanes"></div>
+                <div id="playhead"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="mpane" id="mpane-tone" role="tabpanel" hidden>
+          <div id="toneKnobs" class="knob-grid compact"></div>
+          <div class="toggle-bar">
+            <label class="hw-switch-row"><span>Autoniveles</span><input type="checkbox" id="fxAuto" class="hw-switch"></label>
+            <label class="hw-switch-row"><span>Invertir</span><input type="checkbox" id="fxInvert" class="hw-switch"></label>
+            <button type="button" id="bResetFx" class="icon-btn sm" title="Restablecer revelado" aria-label="Restablecer revelado"></button>
+          </div>
+        </section>
+
+        <section class="mpane" id="mpane-detail" role="tabpanel" hidden>
+          <div id="detailKnobs" class="knob-grid compact"></div>
+        </section>
+
+        <section class="mpane" id="mpane-presets" role="tabpanel" hidden>
+          <div class="preset-grid" id="presetGrid"></div>
+        </section>
+
+        <section class="mpane" id="mpane-out" role="tabpanel" hidden>
+          <div class="out-grid">
+            <label class="hw-field">
+              <span>Tamaño captura HD</span>
+              <select id="expSize" class="hw-select"></select>
+            </label>
+            <label class="hw-field">
+              <span>Formato</span>
+              <select id="expFmt" class="hw-select">
+                <option value="png">PNG (sin pérdida)</option>
+                <option value="jpeg">JPG</option>
+                <option value="webp">WEBP</option>
+              </select>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="bExportImg" class="hw-btn primary">Capturar HD exacto</button>
+            <button type="button" id="bExportTxt" class="hw-btn" hidden>Exportar .txt</button>
+            <button type="button" id="bProject" class="hw-btn">JSON proyecto</button>
+          </div>
+        </section>
       </div>
     </section>
   </main>
 </div>
 
 <div id="modal" hidden>
-  <div class="m-box mod-card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="m-box hw-card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <h2 id="mTitle"></h2>
     <p id="mHelp"></p>
-    <textarea id="mText" class="ios-input" spellcheck="false" aria-label="Proyecto JSON"></textarea>
-    <img id="mImg" alt="Frame capturado" hidden>
+    <textarea id="mText" class="hw-input" spellcheck="false" aria-label="Proyecto JSON"></textarea>
+    <img id="mImg" alt="Frame HD capturado" hidden>
     <div class="m-act" id="mAct"></div>
   </div>
 </div>
