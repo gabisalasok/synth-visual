@@ -27,7 +27,7 @@
 
   const LIMITS = {
     maxLayers: 3,
-    maxCost: 68,
+    maxCost: 58,
     lfoRate: [0.02, 1.2],
     lfoDepth: [5, 55],
     params: {
@@ -44,7 +44,7 @@
       opacity: [30, 100],
     },
     post: {
-      cols: { dither: [80, 180], ascii: [28, 56], halftone: [24, 52] },
+      cols: { dither: [64, 150], ascii: [24, 44], halftone: [20, 44] },
       levels: [2, 5],
       screenP: [4, 10],
       gain: [65, 130],
@@ -89,14 +89,14 @@
     const p = s.post || {};
     const pm = p.postMode || 'direct';
     if (pm === 'dither') {
-      const c = (p.cols && p.cols.dither) || 140;
+      const c = (p.cols && p.cols.dither) || 120;
       cost += 10 + (c / LIMITS.post.cols.dither[1]) * 12;
     } else if (pm === 'ascii') {
-      const c = (p.cols && p.cols.ascii) || 44;
-      cost += 20 + (c / LIMITS.post.cols.ascii[1]) * 26;
+      const c = (p.cols && p.cols.ascii) || 36;
+      cost += 18 + (c / LIMITS.post.cols.ascii[1]) * 22;
     } else if (pm === 'halftone') {
-      const c = (p.cols && p.cols.halftone) || 40;
-      cost += 18 + (c / LIMITS.post.cols.halftone[1]) * 24;
+      const c = (p.cols && p.cols.halftone) || 36;
+      cost += 16 + (c / LIMITS.post.cols.halftone[1]) * 22;
     } else {
       cost += 4;
     }

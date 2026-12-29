@@ -597,6 +597,11 @@
     let paintCtx = null;
     let symCv = null;
     let symCtx = null;
+    let atlasCv = null;
+    let atlasCtx = null;
+    let atlasKey = '';
+    let atlasCellW = 0;
+    let atlasCellH = 0;
     let noiseTile = null;
 
     function ensureCanvas(ref, w, h, opts) {
@@ -826,6 +831,33 @@
       ctx.drawImage(paintCv, 0, 0, W, H);
     }
 
+    function getAsciiAtlas(ramp, cw, ch, fontName, color) {
+      const cellW = Math.max(6, Math.ceil(cw));
+      const cellH = Math.max(6, Math.ceil(ch));
+      const key = `${ramp.join('')}|${cellW}x${cellH}|${fontName}|${color}`;
+      if (atlasKey === key && atlasCv) return atlasCv;
+
+      if (!atlasCv) {
+        atlasCv = document.createElement('canvas');
+        atlasCtx = atlasCv.getContext('2d');
+      }
+      atlasCv.width = Math.max(1, ramp.length * cellW);
+      atlasCv.height = cellH;
+      atlasCtx.clearRect(0, 0, atlasCv.width, atlasCv.height);
+      atlasCtx.font = `${Math.max(5, cellH * 0.94)}px ${fontStack(fontName)}`;
+      atlasCtx.textAlign = 'center';
+      atlasCtx.textBaseline = 'middle';
+      atlasCtx.fillStyle = color;
+      const py = cellH * 0.54;
+      for (let i = 0; i < ramp.length; i++) {
+        if (ramp[i] !== ' ') atlasCtx.fillText(ramp[i], (i + 0.5) * cellW, py);
+      }
+      atlasKey = key;
+      atlasCellW = cellW;
+      atlasCellH = cellH;
+      return atlasCv;
+    }
+
     function paintAscii(ctx, W, H, cols, rows, S) {
       const ramp = Array.from(getRamp(S));
       const len = cols * rows;
@@ -835,15 +867,31 @@
       const mix = S.mix / 100;
       const gradInk = S.gradInk;
       const uni = !gradInk && mix === 0;
+
+      if (uni) {
+        const atlas = getAsciiAtlas(ramp, cw, ch, S.font, S.li);
+        const aw = atlasCellW;
+        const ah = atlasCellH;
+        for (let j = 0; j < rows; j++) {
+          const rowBase = j * cols;
+          const dy = j * ch;
+          for (let i = 0; i < cols; i++) {
+            const k = idx[rowBase + i];
+            const c = ramp[k];
+            if (!c || c === ' ') continue;
+            ctx.drawImage(atlas, k * aw, 0, aw, ah, i * cw, dy, cw, ch);
+          }
+        }
+        return;
+      }
+
       const liRgb = hex2(S.li);
       const lut = pool.lut;
-
       ctx.font = `${Math.max(5, ch * 0.96)}px ${fontStack(S.font)}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
       let lastRgb = -1;
-      if (uni) ctx.fillStyle = S.li;
       const yOff = ch * 0.04;
       for (let j = 0; j < rows; j++) {
         const rowBase = j * cols;
@@ -852,12 +900,10 @@
           const p = rowBase + i;
           const c = ramp[idx[p]];
           if (!c || c === ' ') continue;
-          if (!uni) {
-            const rgb = computeCellRgb(pool, p, lut, liRgb, gradInk, mix);
-            if (rgb !== lastRgb) {
-              lastRgb = rgb;
-              ctx.fillStyle = `rgb(${(rgb >> 16) & 255},${(rgb >> 8) & 255},${rgb & 255})`;
-            }
+          const rgb = computeCellRgb(pool, p, lut, liRgb, gradInk, mix);
+          if (rgb !== lastRgb) {
+            lastRgb = rgb;
+            ctx.fillStyle = `rgb(${(rgb >> 16) & 255},${(rgb >> 8) & 255},${rgb & 255})`;
           }
           ctx.fillText(c, (i + 0.5) * cw, py);
         }
@@ -919,8 +965,8 @@
       if (uni || lastRgb !== -1) ctx.fill();
     }
 
-    function applyOverlays(ctx, W, H, S, srcCanvas) {
-      if (S.glow > 0 && srcCanvas) {
+    function applyOverlays(ctx, W, H, S, srcCanvas, skipGlow = false) {
+      if (S.glow > 0 && srcCanvas && !skipGlow) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = (S.glow / 100) * 0.55;
@@ -962,7 +1008,7 @@
       }
     }
 
-    function render(dstCtx, srcCanvas, W, H, S, colScale = 1) {
+    function render(dstCtx, srcCanvas, W, H, S, colScale = 1, skipGlow = false) {
       const prepared = prepareSource(srcCanvas, W, H, S);
       const mode = S.postMode || 'direct';
       const needsRaster =
@@ -976,13 +1022,13 @@
           dstCtx.fillRect(0, 0, W, H);
           dstCtx.drawImage(prepared, 0, 0, W, H);
         }
-        applyOverlays(dstCtx, W, H, S, prepared);
+        applyOverlays(dstCtx, W, H, S, prepared, skipGlow);
         return;
       }
 
       const rawCols =
         mode === 'direct'
-          ? Math.min(240, Math.max(96, Math.round(W * 0.36)))
+          ? Math.min(220, Math.max(84, Math.round(W * 0.32 * colScale)))
           : Math.round((S.cols[mode] || 120) * colScale);
       const cols = clamp(rawCols, 16, 900);
       const a = mode === 'ascii' ? ASPECT : 1;
@@ -1002,7 +1048,7 @@
       else if (mode === 'halftone') paintHalftone(dstCtx, W, H, cols, rows, S);
       else paintDirectTone(dstCtx, W, H, cols, rows, S);
 
-      applyOverlays(dstCtx, W, H, S, dstCtx.canvas);
+      applyOverlays(dstCtx, W, H, S, dstCtx.canvas, skipGlow);
     }
 
     function exportAsciiText(srcCanvas, W, H, S) {

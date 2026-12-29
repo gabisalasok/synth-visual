@@ -10,6 +10,7 @@
   const PostFX = window.SynthPostFX;
   const { PRESETS } = window.SynthPresets;
   const { setButtonIcon, createKnob } = window.SynthUI;
+  const Sec = window.SynthSecurity;
 
   /* ---------- modelo ---------- */
   const PARAMS = [
@@ -98,9 +99,9 @@
 
   /* ---------- fuente de datos ---------- */
   function parseData(str) {
-    dataStr = str;
+    dataStr = Sec ? Sec.sanitizeDataStr(str, CHARSETS.BLOQUES) : String(str || '').slice(0, 256);
     let g;
-    const toks = str.trim().split(/[\s,;]+/).filter(Boolean);
+    const toks = dataStr.trim().split(/[\s,;]+/).filter(Boolean);
     if (toks.length >= 2 && toks.every((t) => /^\d{1,5}$/.test(t))) {
       g = toks.map((n) => String.fromCodePoint(clamp(+n, 33, 65535)));
     } else {
@@ -355,15 +356,21 @@
     W = prevW; H = prevH;
   }
 
-  function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch, colScale = 1) {
+  function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch, colScale = 1, skipGlow = false) {
+    const rw = colScale < 0.99 ? Math.max(180, Math.round(cw * colScale)) : cw;
+    const rh = colScale < 0.99 ? Math.max(110, Math.round(ch * colScale)) : ch;
+    if (srcCv.width !== rw || srcCv.height !== rh) {
+      srcCv.width = rw;
+      srcCv.height = rh;
+    }
     srcCtx.globalCompositeOperation = 'source-over';
     srcCtx.globalAlpha = 1;
     srcCtx.fillStyle = post.bgColor || '#000000';
-    srcCtx.fillRect(0, 0, cw, ch);
+    srcCtx.fillRect(0, 0, rw, rh);
 
     layers.forEach((L) => {
       if (!L.on) return;
-      renderLayer(L, cw, ch);
+      renderLayer(L, rw, rh);
       srcCtx.globalAlpha = L.eff.opacity / 100;
       srcCtx.globalCompositeOperation = L.blend;
       srcCtx.drawImage(L.cv, 0, 0);
@@ -373,8 +380,8 @@
 
     targetCtx.globalCompositeOperation = 'source-over';
     targetCtx.globalAlpha = 1;
-    targetCtx.drawImage(srcCv, 0, 0);
-    postRenderer.render(targetCtx, srcCv, cw, ch, post, colScale);
+    targetCtx.drawImage(srcCv, 0, 0, cw, ch);
+    postRenderer.render(targetCtx, srcCv, cw, ch, post, colScale, skipGlow);
   }
 
   /* ---------- LFO + automatización ---------- */
@@ -920,11 +927,13 @@
     }
 
     const shSel = $('#lfoShapeSel');
+    shSel.replaceChildren();
     SHAPES.forEach((s) => {
       const o = document.createElement('option'); o.value = s; o.textContent = s;
       shSel.appendChild(o);
     });
     const tgSel = $('#lfoTargetSel');
+    tgSel.replaceChildren();
     layers.forEach((L) => {
       const og = document.createElement('optgroup');
       og.label = 'L' + (L.i + 1);
@@ -1340,8 +1349,9 @@
   }
 
   function loadProject(txt) {
-    const d = JSON.parse(txt);
+    const d = Sec ? Sec.safeParseProject(txt) : JSON.parse(txt);
     if (!d || !Array.isArray(d.layers)) throw new Error('Formato inválido');
+    const maxPts = Sec ? Sec.MAX_AUTO_POINTS : 500;
     dur = clamp(Math.round(+d.duration) || 30, 5, 300);
     $('#dur').value = dur;
     setMode(['linear', 'smooth', 'step'].includes(d.mode) ? d.mode : 'linear');
@@ -1359,11 +1369,11 @@
       PARAMS.forEach((p) => {
         const a = s.auto && s.auto[p.id];
         if (Array.isArray(a)) {
-          L.auto[p.id] = a.map((q) => ({ t: clamp(+q.t || 0, 0, 300), v: clamp(+q.v || 0, p.min, p.max) })).sort((x, y) => x.t - y.t);
+          L.auto[p.id] = a.slice(0, maxPts).map((q) => ({ t: clamp(+q.t || 0, 0, 300), v: clamp(+q.v || 0, p.min, p.max) })).sort((x, y) => x.t - y.t);
         }
       });
       if (Array.isArray(s.fx)) {
-        L.fx = s.fx.filter((q) => EFFECTS.includes(q.e)).map((q) => ({ t: clamp(+q.t || 0, 0, 300), e: q.e })).sort((x, y) => x.t - y.t);
+        L.fx = s.fx.slice(0, maxPts).filter((q) => EFFECTS.includes(q.e)).map((q) => ({ t: clamp(+q.t || 0, 0, 300), e: q.e })).sort((x, y) => x.t - y.t);
       }
       PARAMS.forEach((p) => { L.eff[p.id] = L.params[p.id]; });
     });
@@ -1526,7 +1536,11 @@
   }
   $('#file').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { $('#mText').value = r.result; };
+    if (Sec) {
+      const chk = Sec.validateJsonFile(f);
+      if (!chk.ok) { msg(chk.reason); e.target.value = ''; return; }
+    }
+    const r = new FileReader(); r.onload = () => { $('#mText').value = String(r.result || '').slice(0, Sec ? Sec.MAX_PROJECT_BYTES : 524288); };
     r.readAsText(f); e.target.value = '';
   };
   modal.addEventListener('pointerdown', (e) => { if (e.target === modal) modal.hidden = true; });
@@ -1588,7 +1602,7 @@
   fit();
   redrawAll();
 
-  let last = 0, ema = 0, acc = 0;
+  let last = 0, ema = 0, acc = 0, dynScale = 1, skipGlowNext = false;
   function frame(ts) {
     requestAnimationFrame(frame);
     if (!W || !H) return;
@@ -1614,10 +1628,18 @@
       L.rot += (dt * R_.rotation) / 100 * 1.5;
     });
 
-    renderSceneTo(ctx, masterCv, masterCtx, W, H, 1);
+    renderSceneTo(ctx, masterCv, masterCtx, W, H, dynScale, skipGlowNext);
 
     const cost = performance.now() - t0;
-    ema = ema * 0.9 + cost * 0.1;
+    ema = ema * 0.85 + cost * 0.15;
+    const ratio = ema / iv;
+    if (ratio > 1.35) {
+      dynScale = Math.max(0.42, +(dynScale * 0.86).toFixed(2));
+      skipGlowNext = ratio > 1.5;
+    } else if (ratio < 0.85) {
+      dynScale = Math.min(1, +(dynScale + 0.02).toFixed(2));
+      skipGlowNext = false;
+    }
 
     syncLayerKnobs();
     $('#clock').textContent = fmt(time);
@@ -1627,7 +1649,7 @@
 
     if (ts - acc > 140) {
       acc = ts;
-      const pct = Math.round((ema / iv) * 100);
+      const pct = Math.round(ratio * 100);
       const ld = $('#load');
       ld.textContent = pct + '%';
       const cpuBox = ld.parentElement;

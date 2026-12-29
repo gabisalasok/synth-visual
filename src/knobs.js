@@ -1,6 +1,6 @@
 /* Componentes reutilizables estilo Massive + iOS System Clean:
    - Perillas rotatorias SVG con arco LED de valor, arco de modulación y badges de LFO.
-   - Iconos vectoriales limpios (sin texto en botones de transporte/acción). */
+   - Iconos vectoriales construidos por DOM (cero innerHTML). */
 (function (root) {
   'use strict';
 
@@ -8,23 +8,57 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   const ICONS = {
-    play: '<polygon points="6,4 19,12 6,20"/>',
-    pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
-    stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
-    rec: '<circle cx="12" cy="12" r="6.5"/>',
-    loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
-    random: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3"/><circle cx="15.5" cy="8.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="8.5" cy="15.5" r="1.3"/><circle cx="15.5" cy="15.5" r="1.3"/>',
-    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>',
-    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
-    fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
-    exitFull: '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>',
-    theme: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>',
-    prev: '<polyline points="15 18 9 12 15 6"/>',
-    next: '<polyline points="9 18 15 12 9 6"/>',
-    swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
-    reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
-    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
-    code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    play: [['polygon', { points: '6,4 19,12 6,20' }]],
+    pause: [
+      ['rect', { x: '6', y: '4', width: '4', height: '16', rx: '1' }],
+      ['rect', { x: '14', y: '4', width: '4', height: '16', rx: '1' }],
+    ],
+    stop: [['rect', { x: '5', y: '5', width: '14', height: '14', rx: '2' }]],
+    rec: [['circle', { cx: '12', cy: '12', r: '6.5' }]],
+    loop: [
+      ['path', { d: 'M17 2l4 4-4 4' }],
+      ['path', { d: 'M3 11v-1a4 4 0 0 1 4-4h14' }],
+      ['path', { d: 'M7 22l-4-4 4-4' }],
+      ['path', { d: 'M21 13v1a4 4 0 0 1-4 4H3' }],
+    ],
+    random: [
+      ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '4' }],
+      ['circle', { cx: '8.5', cy: '8.5', r: '1.3' }],
+      ['circle', { cx: '15.5', cy: '8.5', r: '1.3' }],
+      ['circle', { cx: '12', cy: '12', r: '1.3' }],
+      ['circle', { cx: '8.5', cy: '15.5', r: '1.3' }],
+      ['circle', { cx: '15.5', cy: '15.5', r: '1.3' }],
+    ],
+    undo: [
+      ['path', { d: 'M9 14L4 9l5-5' }],
+      ['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11' }],
+    ],
+    camera: [
+      ['path', { d: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z' }],
+      ['circle', { cx: '12', cy: '13', r: '4' }],
+    ],
+    fullscreen: [
+      ['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3' }],
+    ],
+    exitFull: [
+      ['path', { d: 'M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3' }],
+    ],
+    theme: [
+      ['circle', { cx: '12', cy: '12', r: '4' }],
+      ['path', { d: 'M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41' }],
+    ],
+    prev: [['polyline', { points: '15 18 9 12 15 6' }]],
+    next: [['polyline', { points: '9 18 15 12 9 6' }]],
+    swap: [
+      ['path', { d: 'M16 3l4 4-4 4' }],
+      ['path', { d: 'M20 7H4' }],
+      ['path', { d: 'M8 21l-4-4 4-4' }],
+      ['path', { d: 'M4 17h16' }],
+    ],
+    reset: [
+      ['path', { d: 'M3 12a9 9 0 1 0 3-6.7L3 8' }],
+      ['path', { d: 'M3 3v5h5' }],
+    ],
   };
 
   function makeIcon(name, fill = false) {
@@ -42,7 +76,12 @@
       svg.setAttribute('stroke-linecap', 'round');
       svg.setAttribute('stroke-linejoin', 'round');
     }
-    svg.innerHTML = ICONS[name] || '';
+    const shapes = ICONS[name] || [];
+    for (const [tag, attrs] of shapes) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      svg.appendChild(node);
+    }
     return svg;
   }
 
@@ -50,7 +89,7 @@
     btn.replaceChildren(makeIcon(name, fill));
   }
 
-  const ARC_LEN = 2 * Math.PI * 20 * 0.75; // r=20, 270° sweep = 94.25
+  const ARC_LEN = 2 * Math.PI * 20 * 0.75;
 
   function createKnob(opts) {
     const {
@@ -95,14 +134,14 @@
     modArc.setAttribute('cy', '26');
     modArc.setAttribute('r', '20');
     modArc.setAttribute('class', 'k-mod');
-    modArc.setAttribute('stroke-dasharray', `0 200`);
+    modArc.setAttribute('stroke-dasharray', '0 200');
 
     const valArc = document.createElementNS(SVG_NS, 'circle');
     valArc.setAttribute('cx', '26');
     valArc.setAttribute('cy', '26');
     valArc.setAttribute('r', '20');
     valArc.setAttribute('class', 'k-val-arc');
-    valArc.setAttribute('stroke-dasharray', `0 200`);
+    valArc.setAttribute('stroke-dasharray', '0 200');
 
     svg.append(track, modArc, valArc);
 
