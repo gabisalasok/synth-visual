@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const { LIMITS, scene } = require('../src/random.js');
+const { LIMITS, estimateCost, scene } = require('../src/random.js');
 const PostFX = require('../src/postfx.js');
 
 const app = fs.readFileSync(__dirname + '/../src/app.js', 'utf8');
@@ -10,7 +10,7 @@ const params = [...app.matchAll(/\{\s*id:\s*'(\w+)',\s*name:\s*'\w+',\s*full:\s*
 
 const input = () => ({
   params,
-  effects: ['flow', 'tunnel', 'spiral', 'fractal'],
+  effects: ['flow', 'tunnel', 'spiral', 'fractal', 'kaleido', 'lissa', 'matrix'],
   blends: ['lighter', 'screen', 'overlay'],
   shapes: ['sine', 'tri', 'square', 'saw', 'rand'],
   charsets: ['01', 'ab', '█▓▒░'],
@@ -32,12 +32,15 @@ test('cada parámetro tiene un tope dentro del rango del fader', () => {
   }
 });
 
-test('respeta los topes de synth y post-proceso, también con LFO y automatización', () => {
+test('respeta los topes y el presupuesto de CPU/GPU en 3000 escenas', () => {
   for (let n = 0; n < 3000; n++) {
     const s = scene(input());
     const on = s.layers.filter((l) => l.on);
     assert.ok(on.length >= 1 && on.length <= LIMITS.maxLayers);
     assert.notStrictEqual(on[0].blend, 'overlay');
+    assert.ok(s.estimatedCost <= LIMITS.maxCost, `cost ${s.estimatedCost}`);
+    assert.ok(estimateCost(s) <= LIMITS.maxCost);
+
     s.layers.forEach((L, i) => {
       for (const p of params) {
         const [lo, hi] = LIMITS.params[p.id];

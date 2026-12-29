@@ -9,6 +9,7 @@
 
   const PostFX = window.SynthPostFX;
   const { PRESETS } = window.SynthPresets;
+  const { setButtonIcon, createKnob } = window.SynthUI;
 
   /* ---------- modelo ---------- */
   const PARAMS = [
@@ -52,6 +53,8 @@
   let lfos = [];
   let post = PostFX.createPostState();
   let sel = 0;
+  let selLfo = 0;
+  let currentPreset = 'Respiración';
   let dur = 30;
   let mode = 'linear';
   let snapOn = false;
@@ -108,6 +111,7 @@
   }
 
   /* ---------- render ---------- */
+  const stageEl = $('#stage');
   const cv = $('#cv');
   const ctx = cv.getContext('2d');
   const masterCv = document.createElement('canvas');
@@ -117,7 +121,7 @@
   let W = 0;
   let H = 0;
   function fit() {
-    const r = $('#stage').getBoundingClientRect();
+    const r = stageEl.getBoundingClientRect();
     const nw = Math.max(0, Math.floor(r.width));
     const nh = Math.max(0, Math.floor(r.height));
     if (nw && nh && (W !== nw || H !== nh)) {
@@ -129,16 +133,17 @@
       masterCv.height = H;
     }
   }
-  new ResizeObserver(fit).observe($('#stage'));
+  new ResizeObserver(fit).observe(stageEl);
 
   let R, T, D, DI, PU, SZ, HB, CH, CX, CY, LROT, cL, curSize, activeFont;
   function pick(i) { return GL[((i | 0) % GN + GN) % GN]; }
   function put(i, x, y, s, h, l, a) {
+    if (a < 0.04) return;
     if (CH > 0) {
       x += (Math.random() - 0.5) * CH;
       y += (Math.random() - 0.5) * CH;
     }
-    const sz = Math.max(5, Math.round(s));
+    const sz = Math.max(6, Math.round(s / 3) * 3);
     if (sz !== curSize) {
       cL.font = sz + 'px ' + activeFont;
       curSize = sz;
@@ -152,7 +157,7 @@
     const px = rot ? (Math.hypot(W, H) - W) / 2 : 0;
     const py = rot ? (Math.hypot(W, H) - H) / 2 : 0;
     let c = cell;
-    while (((W + 2 * px) / c) * ((H + 2 * py) / c) > 14000) c *= 1.15;
+    while (((W + 2 * px) / c) * ((H + 2 * py) / c) > 9500) c *= 1.15;
     const i0 = Math.floor(-px / c), i1 = Math.ceil((W + px) / c);
     const j0 = Math.floor(-py / c), j1 = Math.ceil((H + py) / c);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(i, j, i * c, j * c);
@@ -170,7 +175,7 @@
       });
     },
     tunnel() {
-      const rings = 16, n = Math.round(6 + D * 26), maxR = Math.hypot(W, H) * 0.5;
+      const rings = 15, n = Math.round(6 + D * 22), maxR = Math.hypot(W, H) * 0.5;
       for (let k = 0; k < rings; k++) {
         const z = (k / rings + T * 0.12) % 1, r = z * z * maxR * 0.9 + 8;
         for (let j = 0; j < n; j++) {
@@ -180,14 +185,14 @@
       }
     },
     spiral() {
-      const N = Math.round(120 + D * 900), R0 = Math.min(W, H) * 0.5;
+      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.5;
       for (let i = 0; i < N; i++) {
         const p = i / N, a = p * TAU * 5 + T, r = p * R0 + Math.sin(T * 2 + p * 9) * DI * 0.5;
         put(i + (T * 4 | 0), CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + p * 0.9) * (1 + Math.sin(T * 3 - p * 12) * PU * 0.5), p * 300, 50 + p * 20, 1 - p * 0.4);
       }
     },
     fractal() {
-      const depth = D < 0.4 ? 4 : D < 0.8 ? 5 : 6, spread = 0.45 + (DI / 100) * 1.1, len0 = Math.min(W, H) * 0.13;
+      const depth = D < 0.5 ? 4 : 5, spread = 0.45 + (DI / 100) * 1.1, len0 = Math.min(W, H) * 0.13;
       const rec_ = (x, y, len, ang, dp) => {
         if (dp === 0) return;
         const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
@@ -197,7 +202,7 @@
       for (let a = 0; a < 6; a++) rec_(CX, CY, len0 * (1 + Math.sin(T) * 0.15), (a / 6) * TAU + T * 0.15, depth);
     },
     particle() {
-      const N = Math.round(100 + D * 800), R0 = Math.min(W, H) * 0.62;
+      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.62;
       for (let i = 0; i < N; i++) {
         const life = (T * 0.18 + i * 0.61803) % 1, a = i * 2.39996 + T * 0.15 + Math.sin(T * 0.7 + i) * DI * 0.004, r = life * R0;
         put(i, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + life * 0.9) * (1 + Math.sin(T * 3 + i) * PU * 0.5), i * 3 + life * 120, 45 + life * 30, 1 - life);
@@ -210,7 +215,7 @@
       });
     },
     kaleido() {
-      const segs = 8, wedge = TAU / segs, n = Math.round(20 + D * 110), R0 = Math.min(W, H) * 0.48;
+      const segs = 8, wedge = TAU / segs, n = Math.round(16 + D * 72), R0 = Math.min(W, H) * 0.48;
       for (let i = 0; i < n; i++) {
         const p = i / n, th = p * TAU * 1.5 + T * 0.3, a = Math.abs(((th % wedge) + wedge) % wedge - wedge / 2), r = R0 * (0.12 + p * 0.88) + Math.sin(T * 1.3 + p * 8) * DI * 0.6;
         for (let k = 0; k < segs; k++) for (let s = -1; s <= 1; s += 2) {
@@ -228,7 +233,7 @@
     orbit() {
       const base = Math.min(W, H) * 0.06;
       for (let o = 0; o < 7; o++) {
-        const n = Math.round(6 + D * 24) + o * 2, r = base * (o + 1.2) + Math.sin(T + o) * DI * 0.4, dir = o % 2 ? 1 : -1;
+        const n = Math.round(6 + D * 20) + o * 2, r = base * (o + 1.2) + Math.sin(T + o) * DI * 0.4, dir = o % 2 ? 1 : -1;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + T * dir * (0.5 + o * 0.12);
           put(i + o, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.7 + Math.sin(T * 2 + o + i) * PU * 0.5), o * 40, 55, 1);
@@ -255,8 +260,8 @@
     },
     mandala() {
       const R0 = Math.min(W, H) * 0.48;
-      for (let k = 0; k < 9; k++) {
-        const n = Math.round((8 + k * 5) * (0.5 + D * 0.8)), r = (R0 * (k + 1)) / 9 + Math.sin(T * 1.5 + k) * DI * 0.2;
+      for (let k = 0; k < 8; k++) {
+        const n = Math.round((8 + k * 4) * (0.5 + D * 0.75)), r = (R0 * (k + 1)) / 8 + Math.sin(T * 1.5 + k) * DI * 0.2;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + T * 0.25 * (k % 2 ? 1 : -1), w = Math.sin(T * 2 + k + i * 0.7) * DI * 0.18;
           put(k + i, CX + Math.cos(a) * (r + w), CY + Math.sin(a) * (r + w), SZ * (1 - k * 0.04) * (1 + Math.sin(T * 3 + i) * PU * 0.4), a * 40 + k * 28, 45 + k * 3, 1);
@@ -264,7 +269,7 @@
       }
     },
     vortex() {
-      const n = Math.round(40 + D * 160), R0 = Math.min(W, H) * 0.55;
+      const n = Math.round(32 + D * 120), R0 = Math.min(W, H) * 0.55;
       for (let s = 0; s < 5; s++) {
         for (let i = 0; i < n; i++) {
           const p = i / n, a = p * TAU * 1.4 + (s / 5) * TAU + T * (s % 2 ? -0.8 : 0.8) + p * p * 3, r = Math.pow(p, 1.15) * R0 + Math.sin(T * 2 + s + p * 10) * DI * 0.3;
@@ -273,7 +278,7 @@
       }
     },
     lissa() {
-      const n = Math.round(150 + D * 600), A = W * 0.42, B = H * 0.42;
+      const n = Math.round(90 + D * 320), A = W * 0.42, B = H * 0.42;
       for (let c = 0; c < 3; c++) {
         for (let i = 0; i < n; i++) {
           const u = (i / n) * TAU, x = CX + Math.sin(u * (3 + c) + T * 0.6) * A, y = CY + Math.sin(u * (2 + c + DI / 100) + T * 0.4 + c) * B;
@@ -282,7 +287,7 @@
       }
     },
     terrain() {
-      const rows = 22, cols = Math.round(14 + D * 22), hz = H * 0.32, sc = T * 0.35, idx = Math.floor(sc), fr = sc - idx;
+      const rows = 20, cols = Math.round(12 + D * 18), hz = H * 0.32, sc = T * 0.35, idx = Math.floor(sc), fr = sc - idx;
       for (let j = 0; j < rows; j++) {
         const z = (j + fr) / rows, wid = j - idx, base = hz + z * z * (H - hz);
         for (let i = 0; i < cols; i++) {
@@ -295,8 +300,8 @@
       const R0 = Math.hypot(W, H) * 0.5;
       for (let c = 0; c < 3; c++) {
         const ox = CX + Math.sin(T * 0.4 + c * 2.1) * W * 0.25, oy = CY + Math.cos(T * 0.33 + c * 1.7) * H * 0.25;
-        for (let k = 0; k < 9; k++) {
-          const life = (k / 9 + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6, n = clamp(Math.round((TAU * r) / lerp(46, 20, D)), 8, 120);
+        for (let k = 0; k < 8; k++) {
+          const life = (k / 8 + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6, n = clamp(Math.round((TAU * r) / lerp(46, 22, D)), 8, 96);
           for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU + T * 0.2, rr = r + Math.sin(a * 4 + T * 3) * DI * 0.15;
             put(k + i, ox + Math.cos(a) * rr, oy + Math.sin(a) * rr, SZ * (1 + PU * 0.4 * Math.sin(T * 4 + k)), c * 110 + life * 90, 50, 1 - life);
@@ -413,8 +418,7 @@
         const e = evalFx(L.fx, t);
         if (e && e !== L.effect) {
           L.effect = e;
-          if (L.i === sel) syncSelects();
-          refreshChips();
+          syncLayerRack();
         }
       }
     });
@@ -439,133 +443,255 @@
     }));
   }
 
-  /* ---------- UI: tema, tabs y dock ---------- */
+  /* ---------- UI: ICONOS + TEMA + FULLSCREEN ---------- */
+  function initIcons() {
+    setButtonIcon($('#bPrevPreset'), 'prev');
+    setButtonIcon($('#bNextPreset'), 'next');
+    setButtonIcon($('#bPlayTop'), 'play', true);
+    setButtonIcon($('#bStopTop'), 'stop', true);
+    setButtonIcon($('#bRecTop'), 'rec', true);
+    setButtonIcon($('#bLoopTop'), 'loop');
+    setButtonIcon($('#bRandom'), 'random');
+    setButtonIcon($('#bUndo'), 'undo');
+    setButtonIcon($('#bFrame'), 'camera');
+    setButtonIcon($('#bFull'), 'fullscreen');
+    setButtonIcon($('#bStageFull'), 'fullscreen');
+    setButtonIcon($('#bTheme'), 'theme');
+    setButtonIcon($('#bSwapColors'), 'swap');
+    setButtonIcon($('#bResetFx'), 'reset');
+    setButtonIcon($('#bPlay'), 'play', true);
+    setButtonIcon($('#bStop'), 'stop', true);
+    setButtonIcon($('#bRec'), 'rec', true);
+    setButtonIcon($('#bLoop'), 'loop');
+  }
+
   const THEMES = ['auto', 'light', 'dark'];
-  const THEME_LABEL = { auto: 'Auto', light: 'Claro', dark: 'Oscuro' };
+  const THEME_NAMES = { auto: 'Tema: Auto', light: 'Tema: Claro', dark: 'Tema: Oscuro' };
   let theme = 'auto';
   try {
     const saved = localStorage.getItem('synth-visual-theme');
     if (THEMES.includes(saved)) theme = saved;
   } catch (_) {}
-
   function applyTheme(next) {
     theme = next;
     document.documentElement.dataset.theme = theme;
-    $('#bTheme').textContent = THEME_LABEL[theme];
+    $('#bTheme').title = THEME_NAMES[theme];
     try { localStorage.setItem('synth-visual-theme', theme); } catch (_) {}
   }
-  $('#bTheme').onclick = () => {
-    applyTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
-  };
+  $('#bTheme').onclick = () => applyTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
   applyTheme(theme);
 
-  let activeTab = 'layer';
-  let tlDocked = false;
-  const tlNode = $('#tl');
-
-  function syncTimelinePlacement() {
-    const isDesktop = window.innerWidth > 960;
-    const dockSlot = $('#tlDock');
-    const inlineSlot = $('#tlInlineSlot');
-    if (activeTab === 'tl') {
-      dockSlot.hidden = true;
-      if (tlNode.parentElement !== inlineSlot) inlineSlot.appendChild(tlNode);
-    } else if (isDesktop && tlDocked) {
-      dockSlot.hidden = false;
-      if (tlNode.parentElement !== dockSlot) dockSlot.appendChild(tlNode);
-    } else {
-      dockSlot.hidden = true;
-      if (tlNode.parentElement !== inlineSlot) inlineSlot.appendChild(tlNode);
-    }
-    $('#bDockTl').classList.toggle('on', tlDocked);
-    setTimeout(() => { fit(); redrawAll(); }, 0);
+  let isFull = false;
+  function syncFullscreenUI() {
+    const nativeFull = document.fullscreenElement === stageEl;
+    const active = nativeFull || isFull;
+    stageEl.classList.toggle('is-fullscreen', active && !nativeFull);
+    setButtonIcon($('#bFull'), active ? 'exitFull' : 'fullscreen');
+    setButtonIcon($('#bStageFull'), active ? 'exitFull' : 'fullscreen');
+    $('#bFull').classList.toggle('on', active);
+    setTimeout(fit, 30);
   }
+  async function toggleFullscreen() {
+    if (document.fullscreenElement === stageEl) {
+      isFull = false;
+      try { await document.exitFullscreen(); } catch (_) {}
+      syncFullscreenUI();
+      return;
+    }
+    if (isFull) {
+      isFull = false;
+      syncFullscreenUI();
+      return;
+    }
+    isFull = true;
+    if (stageEl.requestFullscreen) {
+      try { await stageEl.requestFullscreen(); } catch (_) {}
+    }
+    syncFullscreenUI();
+  }
+  $('#bFull').onclick = toggleFullscreen;
+  $('#bStageFull').onclick = toggleFullscreen;
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) isFull = false;
+    syncFullscreenUI();
+  });
 
-  $('#bDockTl').onclick = () => {
-    tlDocked = !tlDocked;
-    if (tlDocked && activeTab === 'tl') selectTab('layer');
-    else syncTimelinePlacement();
-  };
-
-  function selectTab(tab) {
-    activeTab = tab;
-    $$('#deckTabs button').forEach((b) => {
-      const on = b.dataset.tab === tab;
+  /* ---------- UI: MATRIX TABS ---------- */
+  function selectMatrixTab(tab) {
+    $$('#matrixTabs button').forEach((b) => {
+      const on = b.dataset.mtab === tab;
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', String(on));
     });
-    $$('#deckPanes .pane').forEach((p) => { p.hidden = p.id !== 'pane-' + tab; });
-    syncTimelinePlacement();
+    $$('.matrix-body .mpane').forEach((p) => { p.hidden = p.id !== 'mpane-' + tab; });
+    if (tab === 'tl') setTimeout(redrawAll, 0);
   }
-  $('#deckTabs').onclick = (e) => {
+  $('#matrixTabs').onclick = (e) => {
     const b = e.target.closest('button');
-    if (b) selectTab(b.dataset.tab);
+    if (b) selectMatrixTab(b.dataset.mtab);
   };
-  window.addEventListener('resize', syncTimelinePlacement);
 
-  /* ---------- UI: capas ---------- */
-  function refreshChips() {
-    const box = $('#chips');
-    if (!box.children.length) {
-      layers.forEach((L) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'chip';
-        b.style.setProperty('--c', L.color);
-        b.setAttribute('role', 'tab');
-        const dot = document.createElement('i');
-        dot.className = 'dot';
-        dot.title = 'Activar o silenciar';
-        const spn = document.createElement('span');
-        spn.textContent = 'L' + (L.i + 1);
-        const em = document.createElement('em');
-        b.append(dot, spn, em);
-        b.addEventListener('click', (e) => {
-          if (e.target === dot) {
-            L.on = !L.on;
-            refreshChips();
-            syncSelects();
-          } else {
-            selectLayer(L.i);
-          }
-        });
-        box.appendChild(b);
+  /* ---------- UI: COLUMNA IZQUIERDA (CAPAS OSC 1-4) ---------- */
+  const layerCards = [];
+  function buildLayerRack() {
+    const box = $('#layerRack');
+    box.replaceChildren();
+    layerCards.length = 0;
+
+    layers.forEach((L) => {
+      const card = document.createElement('div');
+      card.className = 'layer-mod';
+      card.style.setProperty('--lc', L.color);
+
+      const top = document.createElement('div');
+      top.className = 'layer-top';
+      const badge = document.createElement('div');
+      badge.className = 'layer-badge';
+      const dot = document.createElement('span'); dot.className = 'layer-dot';
+      const lbl = document.createElement('span'); lbl.textContent = 'CAPA L' + (L.i + 1);
+      badge.append(dot, lbl);
+
+      const sw = document.createElement('input');
+      sw.type = 'checkbox';
+      sw.className = 'ios-switch';
+      sw.setAttribute('aria-label', 'Activar L' + (L.i + 1));
+      sw.onclick = (e) => e.stopPropagation();
+      sw.onchange = () => {
+        L.on = sw.checked;
+        syncLayerRack();
+      };
+      top.append(badge, sw);
+
+      const selects = document.createElement('div');
+      selects.className = 'layer-selects';
+      const effSel = document.createElement('select');
+      effSel.className = 'ios-select';
+      effSel.setAttribute('aria-label', 'Efecto L' + (L.i + 1));
+      EFFECTS.forEach((e) => {
+        const o = document.createElement('option');
+        o.value = e; o.textContent = FXNAME[e];
+        effSel.appendChild(o);
       });
-    }
-    layers.forEach((L, i) => {
-      const b = box.children[i];
-      b.classList.toggle('off', !L.on);
-      b.classList.toggle('sel', i === sel);
-      b.setAttribute('aria-selected', String(i === sel));
-      b.querySelector('em').textContent = FXNAME[L.effect];
+      effSel.onclick = (e) => e.stopPropagation();
+      effSel.onchange = () => {
+        L.effect = effSel.value;
+        if (rec && playing && L.i === sel) {
+          L.fx = L.fx.filter((p) => Math.abs(p.t - time) > 0.1);
+          L.fx.push({ t: time, e: L.effect });
+          L.fx.sort((a, b) => a.t - b.t);
+          markLane('__fx');
+        }
+        syncLayerRack();
+      };
+
+      const blendSel = document.createElement('select');
+      blendSel.className = 'ios-select';
+      blendSel.setAttribute('aria-label', 'Mezcla L' + (L.i + 1));
+      BLENDS.forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = t;
+        blendSel.appendChild(o);
+      });
+      blendSel.onclick = (e) => e.stopPropagation();
+      blendSel.onchange = () => { L.blend = blendSel.value; };
+      selects.append(effSel, blendSel);
+
+      const meters = document.createElement('div');
+      meters.className = 'layer-meters';
+      const meterBars = {};
+      [['density', 'DEN'], ['speed', 'SPD'], ['distort', 'DST'], ['opacity', 'MIX']].forEach(([pid, short]) => {
+        const m = document.createElement('div');
+        m.className = 'l-m';
+        const nm = document.createElement('span'); nm.textContent = short;
+        const tr = document.createElement('i');
+        const fill = document.createElement('b');
+        tr.appendChild(fill);
+        m.append(nm, tr);
+        meters.appendChild(m);
+        meterBars[pid] = fill;
+      });
+
+      card.append(top, selects, meters);
+      card.onclick = () => selectLayer(L.i);
+      box.appendChild(card);
+      layerCards.push({ L, card, sw, effSel, blendSel, meterBars });
     });
   }
 
-  function syncSelects() {
-    const L = layers[sel];
-    $('#effSel').value = L.effect;
-    $('#blendSel').value = L.blend;
-    $('#layerOnSwitch').checked = L.on;
-    $('#layerTitle').textContent = 'Capa L' + (L.i + 1);
-    $('#tlLayer').textContent = 'L' + (L.i + 1);
-    $('#tlLayer').style.color = L.color;
+  function syncLayerRack() {
+    let activeCount = 0;
+    layerCards.forEach(({ L, card, sw, effSel, blendSel, meterBars }) => {
+      if (L.on) activeCount++;
+      card.classList.toggle('off', !L.on);
+      card.classList.toggle('sel', L.i === sel);
+      sw.checked = L.on;
+      effSel.value = L.effect;
+      blendSel.value = L.blend;
+      Object.entries(meterBars).forEach(([pid, fill]) => {
+        const P = PM[pid];
+        const pct = clamp(((L.params[pid] - P.min) / (P.max - P.min)) * 100, 0, 100);
+        fill.style.width = pct.toFixed(0) + '%';
+      });
+    });
+    $('#layersCount').textContent = `CAPAS ${activeCount}/4`;
+    const cur = layers[sel];
+    $('#layerTitle').textContent = 'CAPA L' + (cur.i + 1);
+    $('#activeLayerDot').style.background = cur.color;
+    $('#tlLayer').textContent = 'L' + (cur.i + 1);
+    $('#tlLayer').style.color = cur.color;
   }
 
   function selectLayer(i) {
     sel = clamp(i, 0, layers.length - 1);
-    refreshChips();
-    syncSelects();
-    faders.forEach((f) => f.el.style.setProperty('--lc', layers[sel].color));
+    syncLayerRack();
+    layerKnobs.forEach((k) => k.knob.setColor(layers[sel].color));
+    syncLayerKnobs(true);
     buildLanes();
   }
 
-  $('#layerOnSwitch').onchange = (e) => {
-    layers[sel].on = e.target.checked;
-    refreshChips();
-  };
+  /* ---------- UI: 11 PERILLAS DE CAPA ---------- */
+  const layerKnobs = [];
+  function buildLayerKnobs() {
+    const box = $('#faders');
+    box.replaceChildren();
+    layerKnobs.length = 0;
+    PARAMS.forEach((p) => {
+      const knob = createKnob({
+        label: p.name,
+        full: p.full,
+        min: p.min,
+        max: p.max,
+        step: 1,
+        def: p.def,
+        showSlots: true,
+        onGrabStart: () => touch.add(sel + p.id),
+        onGrabEnd: () => touch.delete(sel + p.id),
+        onChange: (v) => {
+          const L = layers[sel];
+          L.params[p.id] = Math.round(v);
+          if (rec && playing) recordPoint(L, p.id, L.params[p.id]);
+          syncLayerRack();
+        },
+      });
+      box.appendChild(knob.el);
+      layerKnobs.push({ p, knob });
+    });
+  }
 
-  /* ---------- UI: faders ---------- */
-  let faders = [];
+  function syncLayerKnobs(force = false) {
+    const L = layers[sel];
+    layerKnobs.forEach(({ p, knob }) => {
+      knob.setValue(L.params[p.id], L.eff[p.id]);
+      if (force || true) {
+        let mask = 0;
+        lfos.forEach((l, idx) => {
+          if (l.on && l.target === sel + '|' + p.id) mask |= (1 << idx);
+        });
+        knob.setSlots(mask);
+      }
+    });
+  }
+
   function recordPoint(L, pid, v) {
     const pts = L.auto[pid] || (L.auto[pid] = []);
     for (let i = pts.length - 1; i >= 0; i--) if (Math.abs(pts[i].t - time) < 0.1) pts.splice(i, 1);
@@ -573,114 +699,30 @@
     pts.sort((a, b) => a.t - b.t);
     if (L.i === sel) markLane(pid);
   }
-  function buildFaders() {
-    const box = $('#faders');
-    box.replaceChildren();
-    faders = [];
-    PARAMS.forEach((p) => {
-      const el = document.createElement('div');
-      el.className = 'fader';
-      el.tabIndex = 0;
-      el.setAttribute('role', 'slider');
-      el.setAttribute('aria-label', p.full);
-      el.setAttribute('aria-valuemin', p.min);
-      el.setAttribute('aria-valuemax', p.max);
 
-      const track = document.createElement('div');
-      track.className = 'f-track';
-      const fill = document.createElement('i'); fill.className = 'f-fill';
-      const mod = document.createElement('i'); mod.className = 'f-mod';
-      const thumb = document.createElement('i'); thumb.className = 'f-thumb';
-      track.append(fill, mod, thumb);
+  /* ---------- UI: CIANOTIPIA, ÓPTICA Y PERILLAS DE POST-PROCESO ---------- */
+  const postKnobCtl = {};
+  let zoomKnob;
 
-      const name = document.createElement('b');
-      name.className = 'f-name';
-      name.textContent = p.name;
-
-      const val = document.createElement('output');
-      val.className = 'f-val';
-      el.append(track, name, val);
-
-      let grab = null;
-      const commit = (v) => {
-        v = Math.round(clamp(v, p.min, p.max));
-        const L = layers[sel];
-        L.params[p.id] = v;
-        if (rec && playing) recordPoint(L, p.id, v);
-      };
-      const fromY = (e) => {
-        const r = track.getBoundingClientRect();
-        commit(p.min + clamp(1 - (e.clientY - r.top) / r.height, 0, 1) * (p.max - p.min));
-      };
-      el.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        el.setPointerCapture(e.pointerId);
-        grab = sel + p.id;
-        touch.add(grab);
-        fromY(e);
-        el.focus();
-      });
-      el.addEventListener('pointermove', (e) => { if (grab) fromY(e); });
-      const end = () => { if (grab) { touch.delete(grab); grab = null; } };
-      el.addEventListener('pointerup', end);
-      el.addEventListener('pointercancel', end);
-      el.addEventListener('dblclick', () => commit(p.def));
-      el.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        commit(layers[sel].params[p.id] + ((e.deltaY < 0 ? 1 : -1) * (p.max - p.min)) / 50);
-      }, { passive: false });
-      el.addEventListener('keydown', (e) => {
-        const st = ((p.max - p.min) / 50) * (e.shiftKey ? 5 : 1);
-        const cur = layers[sel].params[p.id];
-        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { commit(cur + st); e.preventDefault(); }
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { commit(cur - st); e.preventDefault(); }
-        else if (e.key === 'Home') { commit(p.min); e.preventDefault(); }
-        else if (e.key === 'End') { commit(p.max); e.preventDefault(); }
-      });
-      box.appendChild(el);
-      faders.push({ p, el, val, last: '' });
-    });
-  }
-  function syncFaders() {
-    const L = layers[sel];
-    faders.forEach((f) => {
-      const p = f.p, b = L.params[p.id], e = L.eff[p.id], key = b + '|' + (e | 0);
-      if (key === f.last) return;
-      f.last = key;
-      const span = p.max - p.min;
-      f.el.style.setProperty('--p', (b - p.min) / span);
-      f.el.style.setProperty('--m', clamp((e - p.min) / span, 0, 1));
-      f.el.classList.toggle('modded', Math.abs(e - b) > 0.5);
-      f.val.textContent = Math.round(b);
-      f.el.setAttribute('aria-valuenow', Math.round(b));
-    });
-  }
-
-  /* ---------- UI: Cianotipia y Aspecto ---------- */
-  function buildPostUI() {
+  function buildPostAndOpticsUI() {
     PostFX.DITHER_ALGOS.forEach(([v, t]) => {
-      const o = document.createElement('option');
-      o.value = v; o.textContent = t;
+      const o = document.createElement('option'); o.value = v; o.textContent = t;
       $('#fxAlgo').appendChild(o);
     });
     PostFX.FONTS.forEach(([v, t]) => {
-      const o = document.createElement('option');
-      o.value = v; o.textContent = t;
+      const o = document.createElement('option'); o.value = v; o.textContent = t;
       $('#fxFont').appendChild(o);
     });
     PostFX.HALFTONE_SHAPES.forEach(([v, t]) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.shape = v; b.textContent = t;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.shape = v; b.textContent = t;
       $('#htShapeSeg').appendChild(b);
     });
     PostFX.SYMMETRIES.forEach(([v, t]) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.sym = v; b.textContent = t;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.sym = v; b.textContent = t;
       $('#symSeg').appendChild(b);
     });
     PostFX.EXPORT_SIZES.forEach(([v, t]) => {
-      const o = document.createElement('option');
-      o.value = v; o.textContent = t;
+      const o = document.createElement('option'); o.value = v; o.textContent = t;
       $('#expSize').appendChild(o);
     });
 
@@ -698,15 +740,68 @@
       b.onclick = () => {
         post.palette = name;
         post.paletteOn = true;
-        post.sh = sh;
-        post.li = li;
-        post.mid = mid || sh;
-        post.useMid = !!mid;
+        post.sh = sh; post.li = li;
+        post.mid = mid || sh; post.useMid = !!mid;
         syncPostUI();
       };
       palBox.appendChild(b);
     });
 
+    // Zoom knob (left column)
+    zoomKnob = createKnob({
+      label: 'ZOOM', full: 'Zoom', min: 60, max: 160, step: 1, def: 100,
+      format: (v) => Math.round(v) + '%',
+      onChange: (v) => { post.zoom = Math.round(v); },
+    });
+    $('#zoomKnobSlot').appendChild(zoomKnob.el);
+
+    // Post Knobs (Revelado Cianotipia card)
+    const pkBox = $('#postKnobs');
+    const mkPostKnob = (key, spec) => {
+      const k = createKnob({
+        ...spec,
+        onChange: (v) => {
+          if (key === 'cols') {
+            if (post.postMode !== 'direct') post.cols[post.postMode] = Math.round(v);
+          } else {
+            post[key] = spec.step < 1 ? +v.toFixed(2) : Math.round(v);
+          }
+        },
+      });
+      postKnobCtl[key] = k;
+      return k.el;
+    };
+    pkBox.append(
+      mkPostKnob('cols', { label: 'COLS', full: 'Columnas trama', min: 24, max: 360, step: 2, def: 180 }),
+      mkPostKnob('levels', { label: 'NIVEL', full: 'Niveles dither', min: 2, max: 6, step: 1, def: 2 }),
+      mkPostKnob('gain', { label: 'MARCA', full: 'Tamaño marca halftone', min: 40, max: 140, step: 1, def: 100, format: (v) => Math.round(v) + '%' }),
+      mkPostKnob('rot', { label: 'ANG', full: 'Ángulo halftone', min: 0, max: 90, step: 1, def: 45, format: (v) => Math.round(v) + '°' }),
+      mkPostKnob('screenP', { label: 'PUNTO', full: 'Tamaño de punto', min: 3, max: 14, step: 1, def: 6 }),
+      mkPostKnob('mix', { label: 'RGB', full: 'Mezcla color original', min: 0, max: 100, step: 1, def: 0, format: (v) => Math.round(v) + '%' })
+    );
+
+    // Tone Knobs (Matrix TONO tab)
+    $('#toneKnobs').append(
+      mkPostKnob('bright', { label: 'BRILLO', min: -100, max: 100, step: 1, def: 0 }),
+      mkPostKnob('contrast', { label: 'CONTR', min: -100, max: 100, step: 1, def: 0 }),
+      mkPostKnob('gamma', { label: 'GAMMA', min: 0.4, max: 2.5, step: 0.05, def: 1, format: (v) => v.toFixed(2) }),
+      mkPostKnob('black', { label: 'NEGRO', min: 0, max: 60, step: 1, def: 0, format: (v) => Math.round(v) + '%' }),
+      mkPostKnob('white', { label: 'BLANCO', min: 40, max: 100, step: 1, def: 100, format: (v) => Math.round(v) + '%' })
+    );
+
+    // Detail & Finish Knobs (Matrix DETALLE & ACABADO tab)
+    $('#detailKnobs').append(
+      mkPostKnob('blur', { label: 'BLUR', min: 0, max: 6, step: 1, def: 0 }),
+      mkPostKnob('sharp', { label: 'NITID', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('edge', { label: 'SOBEL', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('noise', { label: 'TONO N', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('scan', { label: 'SCAN', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('grain', { label: 'GRANO', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('vig', { label: 'VIÑETA', min: 0, max: 100, step: 1, def: 0 }),
+      mkPostKnob('glow', { label: 'GLOW', min: 0, max: 100, step: 1, def: 0 })
+    );
+
+    // Wire switches/selects
     $('#postModeSeg').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -722,7 +817,6 @@
       const b = e.target.closest('button');
       if (b) { post.symmetry = b.dataset.sym; syncPostUI(); }
     };
-
     $('#fxAlgo').onchange = (e) => { post.algo = e.target.value; syncPostUI(); };
     $('#fxRamp').onchange = (e) => { post.ramp = e.target.value; syncPostUI(); };
     $('#fxFont').onchange = (e) => { post.font = e.target.value; };
@@ -749,70 +843,48 @@
       syncPostUI();
       msg('Revelado restablecido');
     };
-
-    const bindRange = (id, key, fmtOut = (v) => String(v), onVal) => {
-      const inp = $(id);
-      inp.oninput = () => {
-        const v = +inp.value;
-        if (onVal) onVal(v);
-        else post[key] = v;
-        syncPostUI();
-      };
-      inp._fmt = fmtOut;
-    };
-    bindRange('#fxLevels', 'levels');
-    bindRange('#fxScreenP', 'screenP', (v) => v + 'c');
-    bindRange('#fxGain', 'gain', (v) => v + '%');
-    bindRange('#fxRot', 'rot', (v) => v + '°');
-    bindRange('#fxCols', null, (v) => v + 'col', (v) => {
-      if (post.postMode !== 'direct') post.cols[post.postMode] = v;
-    });
-    bindRange('#fxMix', 'mix', (v) => v + '%');
-    bindRange('#fxBright', 'bright');
-    bindRange('#fxContrast', 'contrast');
-    bindRange('#fxGamma', 'gamma', (v) => v.toFixed(2));
-    bindRange('#fxBlack', 'black', (v) => v + '%');
-    bindRange('#fxWhite', 'white', (v) => v + '%');
-    bindRange('#fxBlur', 'blur');
-    bindRange('#fxSharp', 'sharp');
-    bindRange('#fxEdge', 'edge');
-    bindRange('#fxNoise', 'noise');
-    bindRange('#fxScan', 'scan');
-    bindRange('#fxGrain', 'grain');
-    bindRange('#fxVig', 'vig');
-    bindRange('#fxGlow', 'glow');
-    bindRange('#fxZoom', 'zoom', (v) => v + '%');
   }
 
   function syncPostUI() {
     const pm = post.postMode;
     $$('#postModeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.pm === pm));
-    $$('.mode-opts').forEach((el) => { el.hidden = el.dataset.for !== pm; });
+    $$('.mode-strip').forEach((el) => { el.hidden = el.dataset.for !== pm; });
 
-    $('#rowScreenP').hidden = pm !== 'dither' || post.algo !== 'dots';
-    $('#rowCustomRamp').hidden = pm !== 'ascii' || post.ramp !== 'custom';
-
-    const colSpec = PostFX.COLS[pm];
-    $('#rowCols').hidden = !colSpec;
-    if (colSpec) {
-      const colInp = $('#fxCols');
-      colInp.min = colSpec[0];
-      colInp.max = colSpec[1];
-      colInp.step = colSpec[2];
-      colInp.value = post.cols[pm];
-      $('#oCols').textContent = post.cols[pm] + 'c';
-    }
-
+    $('#fxCustomRamp').hidden = pm !== 'ascii' || post.ramp !== 'custom';
     $('#fxAlgo').value = post.algo;
-    $('#fxLevels').value = post.levels; $('#oLevels').textContent = String(post.levels);
-    $('#fxScreenP').value = post.screenP; $('#oScreenP').textContent = post.screenP + 'c';
     $('#fxRamp').value = post.ramp;
     $('#fxCustomRamp').value = post.customRamp;
     $('#fxFont').value = post.font;
-
     $$('#htShapeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.shape === post.shape));
-    $('#fxGain').value = post.gain; $('#oGain').textContent = post.gain + '%';
-    $('#fxRot').value = post.rot; $('#oRot').textContent = post.rot + '°';
+    $$('#symSeg button').forEach((b) => b.classList.toggle('on', b.dataset.sym === post.symmetry));
+
+    // Show relevant knobs for current mode
+    postKnobCtl.cols.el.hidden = pm === 'direct';
+    postKnobCtl.levels.el.hidden = pm !== 'dither';
+    postKnobCtl.screenP.el.hidden = pm !== 'dither' || post.algo !== 'dots';
+    postKnobCtl.gain.el.hidden = pm !== 'halftone';
+    postKnobCtl.rot.el.hidden = pm !== 'halftone';
+
+    if (pm !== 'direct') postKnobCtl.cols.setValue(post.cols[pm] || 120);
+    postKnobCtl.levels.setValue(post.levels);
+    postKnobCtl.screenP.setValue(post.screenP);
+    postKnobCtl.gain.setValue(post.gain);
+    postKnobCtl.rot.setValue(post.rot);
+    postKnobCtl.mix.setValue(post.mix);
+    postKnobCtl.bright.setValue(post.bright);
+    postKnobCtl.contrast.setValue(post.contrast);
+    postKnobCtl.gamma.setValue(post.gamma);
+    postKnobCtl.black.setValue(post.black);
+    postKnobCtl.white.setValue(post.white);
+    postKnobCtl.blur.setValue(post.blur);
+    postKnobCtl.sharp.setValue(post.sharp);
+    postKnobCtl.edge.setValue(post.edge);
+    postKnobCtl.noise.setValue(post.noise);
+    postKnobCtl.scan.setValue(post.scan);
+    postKnobCtl.grain.setValue(post.grain);
+    postKnobCtl.vig.setValue(post.vig);
+    postKnobCtl.glow.setValue(post.glow);
+    zoomKnob.setValue(post.zoom);
 
     $$('#palettes .pal-chip').forEach((b) => b.classList.toggle('on', post.paletteOn && b.dataset.pal === post.palette));
     $('#fxPaletteOn').checked = post.paletteOn;
@@ -821,146 +893,122 @@
     $('#fxLi').value = post.li;
     $('#fxUseMid').checked = post.useMid;
     $('#fxGradInk').checked = post.gradInk;
-    $('#fxMix').value = post.mix; $('#oMix').textContent = post.mix + '%';
-
-    $('#fxBright').value = post.bright; $('#oBright').textContent = String(post.bright);
-    $('#fxContrast').value = post.contrast; $('#oContrast').textContent = String(post.contrast);
-    $('#fxGamma').value = post.gamma; $('#oGamma').textContent = Number(post.gamma).toFixed(2);
-    $('#fxBlack').value = post.black; $('#oBlack').textContent = post.black + '%';
-    $('#fxWhite').value = post.white; $('#oWhite').textContent = post.white + '%';
     $('#fxAuto').checked = post.auto;
     $('#fxInvert').checked = post.invert;
-
-    $('#fxBlur').value = post.blur; $('#oBlur').textContent = String(post.blur);
-    $('#fxSharp').value = post.sharp; $('#oSharp').textContent = String(post.sharp);
-    $('#fxEdge').value = post.edge; $('#oEdge').textContent = String(post.edge);
-    $('#fxNoise').value = post.noise; $('#oNoise').textContent = String(post.noise);
-    $('#fxScan').value = post.scan; $('#oScan').textContent = String(post.scan);
-    $('#fxGrain').value = post.grain; $('#oGrain').textContent = String(post.grain);
-    $('#fxVig').value = post.vig; $('#oVig').textContent = String(post.vig);
-    $('#fxGlow').value = post.glow; $('#oGlow').textContent = String(post.glow);
-
-    $$('#symSeg button').forEach((b) => b.classList.toggle('on', b.dataset.sym === post.symmetry));
-    $('#fxZoom').value = post.zoom; $('#oZoom').textContent = post.zoom + '%';
     $('#fxBg').value = post.bgColor;
-
     $('#bExportTxt').hidden = pm !== 'ascii';
   }
 
-  /* ---------- UI: LFOs ---------- */
-  let lfoEls = [];
-  function buildLfos() {
-    const box = $('#lfos');
-    box.replaceChildren();
-    lfoEls = [];
+  /* ---------- UI: LFO MATRIX EDITOR ---------- */
+  let lfoRateKnob, lfoDepthKnob;
+  const lfoSlotBtns = [];
+  function buildLfoEditor() {
+    const slots = $('#lfoSlots');
+    slots.replaceChildren();
+    lfoSlotBtns.length = 0;
 
-    lfos.forEach((l, n) => {
-      const d = document.createElement('div');
-      d.className = 'lfo';
+    for (let i = 0; i < 4; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lfo-slot-btn';
+      const lbl = document.createElement('span'); lbl.textContent = 'LFO ' + (i + 1);
+      const dot = document.createElement('i');
+      b.append(lbl, dot);
+      b.onclick = () => { selLfo = i; syncLfoUI(); };
+      slots.appendChild(b);
+      lfoSlotBtns.push(b);
+    }
 
-      const head = document.createElement('div');
-      head.className = 'lfo-h';
-      const title = document.createElement('b');
-      title.textContent = 'LFO ' + (n + 1);
-      const tgl = document.createElement('input');
-      tgl.type = 'checkbox';
-      tgl.className = 'ios-switch';
-      tgl.setAttribute('aria-label', 'Activar LFO ' + (n + 1));
-      head.append(title, tgl);
-
-      const canvas = document.createElement('canvas');
-
-      const row = document.createElement('div');
-      row.className = 'lfo-r';
-      const shSel = document.createElement('select');
-      SHAPES.forEach((s) => {
-        const o = document.createElement('option');
-        o.value = s; o.textContent = s;
-        shSel.appendChild(o);
-      });
-      const tgSel = document.createElement('select');
-      layers.forEach((L) => {
-        const og = document.createElement('optgroup');
-        og.label = 'L' + (L.i + 1);
-        PARAMS.forEach((p) => {
-          const o = document.createElement('option');
-          o.value = L.i + '|' + p.id;
-          o.textContent = 'L' + (L.i + 1) + ' · ' + p.name;
-          og.appendChild(o);
-        });
-        tgSel.appendChild(og);
-      });
-      row.append(shSel, tgSel);
-
-      const makeSlider = (lblText, min, max, step) => {
-        const lbl = document.createElement('label');
-        lbl.className = 'sl';
-        const spn = document.createElement('span'); spn.textContent = lblText;
-        const inp = document.createElement('input');
-        inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step;
-        const out = document.createElement('output');
-        lbl.append(spn, inp, out);
-        return { lbl, inp, out };
-      };
-      const rt = makeSlider('RATE', '0.02', '4', '0.01');
-      const dp = makeSlider('DEPTH', '0', '100', '1');
-
-      d.append(head, canvas, row, rt.lbl, dp.lbl);
-      box.appendChild(d);
-
-      const ui = () => {
-        d.classList.toggle('off', !l.on);
-        tgl.checked = !!l.on;
-        shSel.value = l.shape;
-        tgSel.value = l.target;
-        rt.inp.value = l.rate;
-        dp.inp.value = l.depth;
-        rt.out.textContent = l.rate.toFixed(2) + 'Hz';
-        dp.out.textContent = l.depth + '%';
-      };
-      tgl.onchange = () => { l.on = tgl.checked; ui(); };
-      shSel.onchange = (e) => { l.shape = e.target.value; };
-      tgSel.onchange = (e) => { l.target = e.target.value; };
-      rt.inp.oninput = (e) => { l.rate = +e.target.value; rt.out.textContent = l.rate.toFixed(2) + 'Hz'; };
-      dp.inp.oninput = (e) => { l.depth = +e.target.value; dp.out.textContent = l.depth + '%'; };
-
-      ui();
-      lfoEls.push({ l, d, cv: canvas, ui });
+    const shSel = $('#lfoShapeSel');
+    SHAPES.forEach((s) => {
+      const o = document.createElement('option'); o.value = s; o.textContent = s;
+      shSel.appendChild(o);
     });
+    const tgSel = $('#lfoTargetSel');
+    layers.forEach((L) => {
+      const og = document.createElement('optgroup');
+      og.label = 'L' + (L.i + 1);
+      PARAMS.forEach((p) => {
+        const o = document.createElement('option');
+        o.value = L.i + '|' + p.id;
+        o.textContent = 'L' + (L.i + 1) + ' · ' + p.name;
+        og.appendChild(o);
+      });
+      tgSel.appendChild(og);
+    });
+
+    lfoRateKnob = createKnob({
+      label: 'RATE', full: 'Frecuencia LFO', min: 0.02, max: 4, step: 0.01, def: 0.2,
+      format: (v) => v.toFixed(2) + 'Hz',
+      onChange: (v) => { lfos[selLfo].rate = +v.toFixed(2); },
+    });
+    lfoDepthKnob = createKnob({
+      label: 'DEPTH', full: 'Profundidad LFO', min: 0, max: 100, step: 1, def: 40,
+      format: (v) => Math.round(v) + '%',
+      onChange: (v) => { lfos[selLfo].depth = Math.round(v); },
+    });
+    $('#lfoKnobs').replaceChildren(lfoRateKnob.el, lfoDepthKnob.el);
+
+    $('#lfoActiveSwitch').onchange = (e) => {
+      lfos[selLfo].on = e.target.checked;
+      syncLfoUI();
+      syncLayerKnobs(true);
+    };
+    shSel.onchange = (e) => { lfos[selLfo].shape = e.target.value; };
+    tgSel.onchange = (e) => {
+      lfos[selLfo].target = e.target.value;
+      syncLayerKnobs(true);
+    };
   }
 
-  function drawLfos() {
-    const style = getComputedStyle(document.documentElement);
-    const activeCol = style.getPropertyValue('--tint').trim() || '#0a84ff';
-    const dimCol = style.getPropertyValue('--label3').trim() || '#8e8e93';
-    const dotCol = style.getPropertyValue('--label').trim() || '#fff';
-
-    lfoEls.forEach((o) => {
-      const c = o.cv, w = c.clientWidth, h = c.clientHeight;
-      if (!w || !h) return;
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
-      const g = c.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, w, h);
-      const l = o.l, save = l.ph;
-      g.strokeStyle = l.on ? activeCol : dimCol;
-      g.lineWidth = 1.6;
-      g.beginPath();
-      for (let x = 0; x <= w; x += 2) {
-        l.ph = x / w;
-        const y = h / 2 - lfoVal(l) * (h / 2 - 4);
-        x ? g.lineTo(x, y) : g.moveTo(x, y);
-      }
-      g.stroke();
-      l.ph = save;
-      if (l.on) {
-        g.fillStyle = dotCol;
-        g.beginPath();
-        g.arc(l.ph * w, h / 2 - lfoVal(l) * (h / 2 - 4), 3, 0, TAU);
-        g.fill();
-      }
+  function syncLfoUI() {
+    lfoSlotBtns.forEach((b, i) => {
+      b.classList.toggle('sel', i === selLfo);
+      b.classList.toggle('active', !!lfos[i].on);
     });
+    const l = lfos[selLfo];
+    $('#lfoActiveSwitch').checked = !!l.on;
+    $('#lfoShapeSel').value = l.shape;
+    $('#lfoTargetSel').value = l.target;
+    lfoRateKnob.setValue(l.rate);
+    lfoDepthKnob.setValue(l.depth);
+  }
+
+  function drawLfoScope() {
+    const c = $('#lfoScope');
+    if (!c || c.offsetParent === null) return;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (c.width !== w * dpr || c.height !== h * dpr) {
+      c.width = w * dpr; c.height = h * dpr;
+    }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    // Subtle center axis
+    g.strokeStyle = 'rgba(255,255,255,0.08)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+
+    const l = lfos[selLfo], save = l.ph;
+    g.strokeStyle = l.on ? '#30d158' : '#636366';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 2) {
+      l.ph = x / w;
+      const y = h / 2 - lfoVal(l) * (h / 2 - 6);
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+    l.ph = save;
+    if (l.on) {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(l.ph * w, h / 2 - lfoVal(l) * (h / 2 - 6), 3.5, 0, TAU);
+      g.fill();
+    }
   }
 
   /* ---------- UI: timeline ---------- */
@@ -971,7 +1019,7 @@
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + d;
   };
   function gridStep() {
-    const w = rulerCv.clientWidth || 600, pps = w / dur;
+    const w = rulerCv.clientWidth || 500, pps = w / dur;
     for (const s of [0.5, 1, 2, 5, 10, 15, 30, 60, 120]) if (s * pps >= 48) return s;
     return 120;
   }
@@ -987,25 +1035,18 @@
     const dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
     c._dpr = dpr;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     }
   }
   function drawGrid(c, w, h, labels) {
     const st = gridStep();
     c.lineWidth = 1;
-    const style = getComputedStyle(document.documentElement);
-    const sepCol = style.getPropertyValue('--sep').trim() || 'rgba(128,128,128,0.2)';
-    const lblCol = style.getPropertyValue('--label2').trim() || '#8e8e93';
     for (let t = 0; t <= dur + 0.001; t += st) {
       const x = Math.round((t / dur) * w) + 0.5;
-      c.strokeStyle = sepCol;
-      c.beginPath();
-      c.moveTo(x, labels ? 12 : 0);
-      c.lineTo(x, h);
-      c.stroke();
+      c.strokeStyle = labels ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)';
+      c.beginPath(); c.moveTo(x, labels ? 11 : 0); c.lineTo(x, h); c.stroke();
       if (labels) {
-        c.fillStyle = lblCol;
+        c.fillStyle = 'rgba(255,255,255,0.55)';
         c.font = '10px monospace';
         c.textBaseline = 'top';
         c.fillText(st < 1 ? t.toFixed(1) : t >= 60 ? fmt(t).slice(0, 5) : t + 's', x + 4, 2);
@@ -1034,28 +1075,19 @@
     const L = layers[sel], pts = getPts(ln), col = L.color;
     ln.label.classList.toggle('has', pts.length > 0);
     if (ln.def.kind === 'fx') {
-      g.font = '10px monospace';
-      g.textBaseline = 'middle';
+      g.font = '10px monospace'; g.textBaseline = 'middle';
       pts.forEach((p, i) => {
         const x0 = (p.t / dur) * w, x1 = ((i < pts.length - 1 ? pts[i + 1].t : dur) / dur) * w;
-        g.fillStyle = col + '26';
-        g.fillRect(x0, 5, Math.max(1, x1 - x0), h - 10);
-        g.fillStyle = col;
-        g.fillRect(x0, 5, 2, h - 10);
-        g.save();
-        g.beginPath();
-        g.rect(x0, 0, Math.max(0, x1 - x0 - 2), h);
-        g.clip();
-        g.fillText(FXNAME[p.e] || p.e, x0 + 7, h / 2);
-        g.restore();
+        g.fillStyle = col + '26'; g.fillRect(x0, 5, Math.max(1, x1 - x0), h - 10);
+        g.fillStyle = col; g.fillRect(x0, 5, 2, h - 10);
+        g.save(); g.beginPath(); g.rect(x0, 0, Math.max(0, x1 - x0 - 2), h); g.clip();
+        g.fillText(FXNAME[p.e] || p.e, x0 + 7, h / 2); g.restore();
       });
     } else {
       const P = ln.def, ny = (v) => h - 5 - ((v - P.min) / (P.max - P.min)) * (h - 10);
       if (!pts.length) {
-        g.fillStyle = 'rgba(142,142,147,0.6)';
-        g.font = '10px monospace';
-        g.textBaseline = 'middle';
-        g.fillText('libre · click para dibujar', 8, h / 2);
+        g.fillStyle = 'rgba(255,255,255,0.28)'; g.font = '10px monospace'; g.textBaseline = 'middle';
+        g.fillText('click para dibujar', 8, h / 2);
         return;
       }
       g.beginPath();
@@ -1063,19 +1095,9 @@
         const y = ny(evalNum(pts, (x / w) * dur));
         x ? g.lineTo(x, y) : g.moveTo(x, y);
       }
-      g.strokeStyle = col;
-      g.lineWidth = 1.6;
-      g.stroke();
-      g.lineTo(w, h);
-      g.lineTo(0, h);
-      g.fillStyle = col + '22';
-      g.fill();
-      pts.forEach((p) => {
-        g.beginPath();
-        g.arc((p.t / dur) * w, ny(p.v), 4, 0, TAU);
-        g.fillStyle = col;
-        g.fill();
-      });
+      g.strokeStyle = col; g.lineWidth = 1.6; g.stroke();
+      g.lineTo(w, h); g.lineTo(0, h); g.fillStyle = col + '22'; g.fill();
+      pts.forEach((p) => { g.beginPath(); g.arc((p.t / dur) * w, ny(p.v), 4, 0, TAU); g.fillStyle = col; g.fill(); });
     }
   }
   function buildLanes() {
@@ -1086,25 +1108,15 @@
       PARAMS.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max, kind: 'num' }))
     );
     defs.forEach((def) => {
-      const row = document.createElement('div');
-      row.className = 'lane';
-      const label = document.createElement('div');
-      label.className = 'lane-label';
+      const row = document.createElement('div'); row.className = 'lane';
+      const label = document.createElement('div'); label.className = 'lane-label';
       label.style.setProperty('--lc', layers[sel].color);
-      const spn = document.createElement('span');
-      spn.textContent = def.name;
-      const xBtn = document.createElement('button');
-      xBtn.type = 'button';
-      xBtn.className = 'x';
-      xBtn.setAttribute('aria-label', 'Borrar lane ' + def.name);
-      xBtn.textContent = '×';
+      const spn = document.createElement('span'); spn.textContent = def.name;
+      const xBtn = document.createElement('button'); xBtn.type = 'button'; xBtn.className = 'x';
+      xBtn.setAttribute('aria-label', 'Borrar lane ' + def.name); xBtn.textContent = '×';
       label.append(spn, xBtn);
-
-      const cvWrap = document.createElement('div');
-      cvWrap.className = 'lane-cv';
-      const cvEl = document.createElement('canvas');
-      cvWrap.appendChild(cvEl);
-
+      const cvWrap = document.createElement('div'); cvWrap.className = 'lane-cv';
+      const cvEl = document.createElement('canvas'); cvWrap.appendChild(cvEl);
       row.append(label, cvWrap);
       box.appendChild(row);
       const ln = { def, row, cv: cvEl, label, dirty: true };
@@ -1138,14 +1150,10 @@
       if (hit < 0) {
         const t = snapT((P.x / P.w) * dur);
         const pt = fx ? { t, e: layers[sel].effect } : { t, v: snapV(val(P)) };
-        pts.push(pt);
-        pts.sort((a, b) => a.t - b.t);
-        hit = pts.indexOf(pt);
-        created = true;
+        pts.push(pt); pts.sort((a, b) => a.t - b.t); hit = pts.indexOf(pt); created = true;
       }
       drag = { pt: pts[hit], pts, created, moved: false, x0: e.clientX };
-      c.setPointerCapture(e.pointerId);
-      ln.dirty = true;
+      c.setPointerCapture(e.pointerId); ln.dirty = true;
     });
     c.addEventListener('pointermove', (e) => {
       if (!drag) return;
@@ -1185,22 +1193,30 @@
   function setPlay(v) {
     playing = v;
     $('#bPlay').classList.toggle('on', v);
-    $('#bPlay').textContent = v ? '❚❚ Pausa' : '▶ Play';
-    $('#bPlayTop').textContent = v ? 'Pausa' : 'Play';
     $('#bPlayTop').classList.toggle('on', v);
+    setButtonIcon($('#bPlay'), v ? 'pause' : 'play', true);
+    setButtonIcon($('#bPlayTop'), v ? 'pause' : 'play', true);
     if (!v) setRec(false);
   }
   function setRec(v) {
     rec = v;
     $('#bRec').classList.toggle('on', v);
+    $('#bRecTop').classList.toggle('on', v);
   }
   const togglePlay = () => { if (!playing && time >= dur) time = 0; setPlay(!playing); };
-  $('#bPlay').onclick = togglePlay;
-  $('#bPlayTop').onclick = togglePlay;
-  $('#bStop').onclick = () => { setPlay(false); time = 0; applyAuto(0); };
-  $('#bRec').onclick = () => { if (rec) { setRec(false); return; } if (time >= dur) time = 0; setPlay(true); setRec(true); };
-  $('#bLoop').onclick = (e) => { loop = !loop; e.currentTarget.classList.toggle('on', loop); };
+  const doStop = () => { setPlay(false); time = 0; applyAuto(0); };
+  const toggleRec = () => { if (rec) { setRec(false); return; } if (time >= dur) time = 0; setPlay(true); setRec(true); };
+  const toggleLoop = () => {
+    loop = !loop;
+    $('#bLoop').classList.toggle('on', loop);
+    $('#bLoopTop').classList.toggle('on', loop);
+  };
+  $('#bPlay').onclick = togglePlay; $('#bPlayTop').onclick = togglePlay;
+  $('#bStop').onclick = doStop; $('#bStopTop').onclick = doStop;
+  $('#bRec').onclick = toggleRec; $('#bRecTop').onclick = toggleRec;
+  $('#bLoop').onclick = toggleLoop; $('#bLoopTop').onclick = toggleLoop;
   $('#bSnap').onclick = (e) => { snapOn = !snapOn; e.currentTarget.classList.toggle('on', snapOn); };
+
   function setMode(m) {
     mode = m;
     $$('#modeSeg button').forEach((x) => x.classList.toggle('on', x.dataset.m === m));
@@ -1216,16 +1232,21 @@
   };
 
   /* ---------- presets / random / proyecto / export ---------- */
+  const PRESET_NAMES = Object.keys(PRESETS);
+  function syncPresetUI() {
+    $('#presetSel').value = PRESET_NAMES.includes(currentPreset) ? currentPreset : '';
+    $$('#presetGrid .preset-btn').forEach((b) => b.classList.toggle('on', b.textContent === currentPreset));
+  }
+
   function applyPreset(name) {
     const P = PRESETS[name];
     if (!P) return;
+    currentPreset = name;
     layers = [0, 1, 2, 3].map(mkLayer);
     lfos = [0, 1, 2, 3].map(mkLfo);
     P.L.forEach((c, i) => {
       const L = layers[i];
-      L.on = true;
-      L.effect = c.e;
-      L.blend = c.b || 'lighter';
+      L.on = true; L.effect = c.e; L.blend = c.b || 'lighter';
       Object.assign(L.params, c.p || {});
     });
     layers.forEach((L, i) => { if (i >= P.L.length) L.on = false; });
@@ -1238,18 +1259,28 @@
       if (P.post.palette) {
         const pal = PostFX.PALETTES.find((x) => x[0] === P.post.palette);
         if (pal) {
-          post.sh = pal[1];
-          post.li = pal[2];
-          post.mid = pal[3] || pal[1];
-          post.useMid = !!pal[3];
+          post.sh = pal[1]; post.li = pal[2];
+          post.mid = pal[3] || pal[1]; post.useMid = !!pal[3];
         }
       }
     }
-    buildLfos();
+    buildLayerRack();
+    buildLfoEditor();
+    syncLfoUI();
     syncPostUI();
+    syncPresetUI();
     selectLayer(Math.min(sel, P.L.length - 1));
     msg('Preset: ' + name);
   }
+
+  function stepPreset(dir) {
+    const idx = Math.max(0, PRESET_NAMES.indexOf(currentPreset));
+    const next = (idx + dir + PRESET_NAMES.length) % PRESET_NAMES.length;
+    applyPreset(PRESET_NAMES[next]);
+  }
+  $('#bPrevPreset').onclick = () => stepPreset(-1);
+  $('#bNextPreset').onclick = () => stepPreset(1);
+  $('#presetSel').onchange = (e) => { if (e.target.value) applyPreset(e.target.value); };
 
   function randomize() {
     undoState = serialize();
@@ -1269,6 +1300,7 @@
       layers: layers.map((L) => ({ auto: L.auto, fx: L.fx })),
       duration: dur,
     });
+    currentPreset = '';
     $('#data').value = r.data;
     parseData(r.data);
     setMode(r.mode);
@@ -1282,10 +1314,11 @@
     if (r.post) {
       Object.assign(post, r.post, { cols: { ...post.cols, ...(r.post.cols || {}) } });
     }
-    lfoEls.forEach((o) => o.ui());
+    syncLfoUI();
     syncPostUI();
+    syncPresetUI();
     selectLayer(layers[sel].on ? sel : layers.findIndex((L) => L.on));
-    msg('Combinación aleatoria');
+    msg(`Random · CPU est. ${r.estimatedCost}%`);
   }
 
   function undoRandom() {
@@ -1300,11 +1333,7 @@
 
   function serialize() {
     return JSON.stringify({
-      v: 3,
-      duration: dur,
-      mode,
-      data: dataStr,
-      post,
+      v: 3, duration: dur, mode, data: dataStr, post,
       layers: layers.map((L) => ({ on: L.on, effect: L.effect, blend: L.blend, params: L.params, auto: L.auto, fx: L.fx })),
       lfos: lfos.map((l) => ({ on: l.on, shape: l.shape, rate: l.rate, depth: l.depth, target: l.target })),
     }, null, 1);
@@ -1316,10 +1345,7 @@
     dur = clamp(Math.round(+d.duration) || 30, 5, 300);
     $('#dur').value = dur;
     setMode(['linear', 'smooth', 'step'].includes(d.mode) ? d.mode : 'linear');
-    if (typeof d.data === 'string' && d.data) {
-      $('#data').value = d.data;
-      parseData(d.data);
-    }
+    if (typeof d.data === 'string' && d.data) { $('#data').value = d.data; parseData(d.data); }
     layers = [0, 1, 2, 3].map(mkLayer);
     d.layers.slice(0, 4).forEach((s, i) => {
       const L = layers[i];
@@ -1398,7 +1424,9 @@
       if (isFinite(+p.zoom)) post.zoom = clamp(+p.zoom, 60, 160);
     }
 
-    buildLfos();
+    buildLayerRack();
+    buildLfoEditor();
+    syncLfoUI();
     syncPostUI();
     selectLayer(0);
     time = 0;
@@ -1408,40 +1436,31 @@
   function exportDims() {
     const k = $('#expSize').value;
     if (k === 'stage') return [Math.max(16, W), Math.max(16, H)];
-    const [w, h] = k.split('x').map(Number);
-    return [w, h];
+    return k.split('x').map(Number);
   }
 
   function exportImage() {
     const [ew, eh] = exportDims();
     const fmtType = $('#expFmt').value;
-    const outCv = document.createElement('canvas');
-    outCv.width = ew;
-    outCv.height = eh;
+    const outCv = document.createElement('canvas'); outCv.width = ew; outCv.height = eh;
     const outCtx = outCv.getContext('2d');
-    const tmpCv = document.createElement('canvas');
-    tmpCv.width = ew;
-    tmpCv.height = eh;
+    const tmpCv = document.createElement('canvas'); tmpCv.width = ew; tmpCv.height = eh;
     const tmpCtx = tmpCv.getContext('2d');
-
     const scale = W > 0 ? ew / W : 1;
     renderSceneTo(outCtx, tmpCv, tmpCtx, ew, eh, Math.max(1, scale * 0.85));
 
     const mime = fmtType === 'jpeg' ? 'image/jpeg' : fmtType === 'webp' ? 'image/webp' : 'image/png';
     const ext = fmtType === 'jpeg' ? 'jpg' : fmtType;
-    const url = outCv.toDataURL(mime, 0.92);
     const a = document.createElement('a');
-    a.href = url;
+    a.href = outCv.toDataURL(mime, 0.92);
     a.download = `synth-visual-${ew}x${eh}.${ext}`;
     a.click();
-    msg(`Exportado ${ew}×${eh} (${ext.toUpperCase()})`);
+    msg(`Exportado ${ew}×${eh}`);
   }
 
   function exportTxt() {
     const [ew, eh] = exportDims();
-    const tmpCv = document.createElement('canvas');
-    tmpCv.width = ew;
-    tmpCv.height = eh;
+    const tmpCv = document.createElement('canvas'); tmpCv.width = ew; tmpCv.height = eh;
     const tmpCtx = tmpCv.getContext('2d');
     tmpCtx.fillStyle = post.bgColor || '#000000';
     tmpCtx.fillRect(0, 0, ew, eh);
@@ -1452,18 +1471,13 @@
       tmpCtx.globalCompositeOperation = L.blend;
       tmpCtx.drawImage(L.cv, 0, 0);
     });
-    tmpCtx.globalAlpha = 1;
-    tmpCtx.globalCompositeOperation = 'source-over';
-
+    tmpCtx.globalAlpha = 1; tmpCtx.globalCompositeOperation = 'source-over';
     const { cols, rows, text } = postRenderer.exportAsciiText(tmpCv, ew, eh, post);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `synth-visual-${cols}x${rows}.txt`;
-    a.click();
+    const a = document.createElement('a'); a.href = url; a.download = `synth-visual-${cols}x${rows}.txt`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    msg(`ASCII exportado (${cols}×${rows})`);
+    msg(`ASCII ${cols}×${rows} exportado`);
   }
 
   $('#bExportImg').onclick = exportImage;
@@ -1487,27 +1501,20 @@
     const ta = $('#mText'), img = $('#mImg');
     if (kind === 'frame') {
       $('#mTitle').textContent = 'Frame capturado';
-      $('#mHelp').textContent = 'Descargá el PNG al instante o guardalo desde acá.';
-      ta.hidden = true;
-      img.hidden = false;
+      $('#mHelp').textContent = 'Descargá el PNG al instante.';
+      ta.hidden = true; img.hidden = false;
       img.src = cv.toDataURL('image/png');
       mk('Descargar PNG', () => {
-        const a = document.createElement('a');
-        a.href = img.src;
-        a.download = 'synth-visual.png';
-        a.click();
+        const a = document.createElement('a'); a.href = img.src; a.download = 'synth-visual.png'; a.click();
       }, 'primary');
     } else {
       $('#mTitle').textContent = 'Proyecto JSON';
-      $('#mHelp').textContent = 'Copiá el JSON para guardarlo o pegá uno para cargar tu escena.';
-      ta.hidden = false;
-      img.hidden = true;
-      ta.value = serialize();
+      $('#mHelp').textContent = 'Copiá el JSON o pegá uno para cargar tu escena.';
+      ta.hidden = false; img.hidden = true; ta.value = serialize();
       mk('Copiar', () => {
         ta.select();
-        try {
-          navigator.clipboard.writeText(ta.value).then(() => msg('JSON copiado')).catch(() => msg('Seleccionado: Ctrl+C'));
-        } catch (_) { msg('Seleccionado: Ctrl+C'); }
+        try { navigator.clipboard.writeText(ta.value).then(() => msg('JSON copiado')).catch(() => msg('Ctrl+C')); }
+        catch (_) { msg('Ctrl+C'); }
       });
       mk('Abrir .json', () => $('#file').click());
       mk('Cargar', () => {
@@ -1518,12 +1525,9 @@
     mk('Cerrar', () => { modal.hidden = true; });
   }
   $('#file').onchange = (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { $('#mText').value = r.result; };
-    r.readAsText(f);
-    e.target.value = '';
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = () => { $('#mText').value = r.result; };
+    r.readAsText(f); e.target.value = '';
   };
   modal.addEventListener('pointerdown', (e) => { if (e.target === modal) modal.hidden = true; });
   $('#bProject').onclick = () => openModal('project');
@@ -1533,71 +1537,54 @@
 
   let msgT;
   function msg(t) {
-    const m = $('#msg');
-    m.textContent = t;
+    const m = $('#msg'); m.textContent = t;
     clearTimeout(msgT);
     msgT = setTimeout(() => { m.textContent = ''; }, 3200);
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') modal.hidden = true;
+    if (e.key === 'Escape') {
+      modal.hidden = true;
+      if (isFull) { isFull = false; syncFullscreenUI(); }
+    }
     const tag = (e.target.tagName || '').toLowerCase();
-    if (['input', 'textarea', 'select'].includes(tag) || e.target.classList.contains('fader')) return;
+    if (['input', 'textarea', 'select'].includes(tag)) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
     else if (e.key >= '1' && e.key <= '4') selectLayer(+e.key - 1);
   });
 
   /* ---------- boot ---------- */
-  EFFECTS.forEach((e) => {
-    const o = document.createElement('option');
-    o.value = e; o.textContent = FXNAME[e];
-    $('#effSel').appendChild(o);
-  });
-  BLENDS.forEach(([val, lbl]) => {
-    const o = document.createElement('option');
-    o.value = val; o.textContent = lbl;
-    $('#blendSel').appendChild(o);
-  });
-  Object.keys(PRESETS).forEach((name) => {
+  initIcons();
+  const pSel = $('#presetSel');
+  const pNone = document.createElement('option'); pNone.value = ''; pNone.textContent = 'Personalizado';
+  pSel.appendChild(pNone);
+  PRESET_NAMES.forEach((name) => {
+    const o = document.createElement('option'); o.value = name; o.textContent = name;
+    pSel.appendChild(o);
     const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'preset-btn';
-    b.textContent = name;
+    b.type = 'button'; b.className = 'preset-btn'; b.textContent = name;
     b.onclick = () => applyPreset(name);
     $('#presetGrid').appendChild(b);
   });
 
-  $('#effSel').onchange = (e) => {
-    const L = layers[sel];
-    L.effect = e.target.value;
-    if (rec && playing) {
-      L.fx = L.fx.filter((p) => Math.abs(p.t - time) > 0.1);
-      L.fx.push({ t: time, e: L.effect });
-      L.fx.sort((a, b) => a.t - b.t);
-      markLane('__fx');
-    }
-    refreshChips();
-  };
-  $('#blendSel').onchange = (e) => { layers[sel].blend = e.target.value; };
   Object.keys(CHARSETS).forEach((k) => {
     const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = k;
+    b.type = 'button'; b.textContent = k;
     b.onclick = () => { $('#data').value = CHARSETS[k]; parseData(CHARSETS[k]); };
     $('#charsets').appendChild(b);
   });
   $('#data').addEventListener('input', (e) => parseData(e.target.value));
 
   parseData($('#data').value);
-  buildPostUI();
-  buildFaders();
+  buildPostAndOpticsUI();
+  buildLayerKnobs();
   sel = 0;
   applyPreset('Respiración');
   layers[0].auto.distort = [{ t: 0, v: 30 }, { t: 8, v: 85 }, { t: 18, v: 25 }, { t: 30, v: 60 }];
   layers[0].auto.hue = [{ t: 0, v: 140 }, { t: 15, v: 300 }, { t: 30, v: 140 }];
   layers[0].fx = [{ t: 0, e: 'flow' }, { t: 10, e: 'wave' }, { t: 20, e: 'plasma' }];
   buildLanes();
-  syncTimelinePlacement();
   fit();
   redrawAll();
 
@@ -1632,18 +1619,22 @@
     const cost = performance.now() - t0;
     ema = ema * 0.9 + cost * 0.1;
 
-    syncFaders();
+    syncLayerKnobs();
     $('#clock').textContent = fmt(time);
     $('#playhead').style.setProperty('--ph', time / dur);
     lanes.forEach((l) => { if (l.dirty) { l.dirty = false; drawLane(l); } });
-    drawLfos();
+    drawLfoScope();
 
-    if (ts - acc > 120) {
+    if (ts - acc > 140) {
       acc = ts;
       const pct = Math.round((ema / iv) * 100);
       const ld = $('#load');
       ld.textContent = pct + '%';
-      ld.classList.toggle('hot', pct > 90);
+      const cpuBox = ld.parentElement;
+      cpuBox.classList.toggle('warn', pct >= 60 && pct <= 90);
+      cpuBox.classList.toggle('hot', pct > 90);
+      $('#cpuBar').style.width = clamp(pct, 0, 100) + '%';
+
       const activeNames = layers.filter((L) => L.on).map((L) => 'L' + (L.i + 1) + ' ' + FXNAME[L.effect]).join(' + ') || 'SIN CAPAS';
       const postTag = post.postMode === 'direct' ? (post.paletteOn ? post.palette : 'DIRECTO') : post.postMode.toUpperCase();
       $('#hud').textContent = `${activeNames} · ${postTag} · ${fps}fps`;

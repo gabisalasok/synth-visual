@@ -1,18 +1,41 @@
-/* Random de la escena completa + revelado Cianotipia, con topes para no saturar CPU/GPU.
+/* Random de la escena completa + revelado Cianotipia con presupuesto de recursos (CPU/GPU).
+   Evita que la combinación aleatoria dispare el LOAD por encima del límite seguro (~75%).
    Los controles manuales conservan su rango completo: los topes valen solo para Random. */
 (function (root) {
   'use strict';
 
+  const FX_WEIGHT = {
+    flow: 1.0,
+    wave: 1.0,
+    grid: 1.0,
+    plasma: 1.05,
+    matrix: 1.0,
+    orbit: 1.1,
+    tunnel: 1.35,
+    spiral: 1.45,
+    particle: 1.4,
+    terrain: 1.35,
+    vortex: 1.45,
+    fractal: 1.95,
+    kaleido: 1.8,
+    mandala: 1.65,
+    lissa: 1.95,
+    ripple: 1.75,
+  };
+
+  const LIGHT_FX = ['flow', 'wave', 'grid', 'plasma', 'matrix', 'orbit'];
+
   const LIMITS = {
     maxLayers: 3,
+    maxCost: 68,
     lfoRate: [0.02, 1.2],
-    lfoDepth: [5, 60],
+    lfoDepth: [5, 55],
     params: {
-      density: [15, 65],
+      density: [15, 55],
       speed: [5, 70],
       distort: [0, 90],
       rotation: [-50, 50],
-      scale: [10, 30],
+      scale: [12, 28],
       pulse: [0, 70],
       hue: [0, 360],
       cycle: [0, 60],
@@ -21,7 +44,7 @@
       opacity: [30, 100],
     },
     post: {
-      cols: { dither: [90, 210], ascii: [40, 104], halftone: [32, 88] },
+      cols: { dither: [80, 180], ascii: [28, 56], halftone: [24, 52] },
       levels: [2, 5],
       screenP: [4, 10],
       gain: [65, 130],
@@ -39,13 +62,107 @@
       scan: [0, 50],
       grain: [0, 45],
       vig: [0, 55],
-      glow: [0, 45],
+      glow: [0, 40],
       zoom: [85, 125],
     },
   };
 
-  /* Parámetros que aumentan el coste: la modulación no puede pasar su tope. */
   const COSTLY = ['density', 'scale'];
+
+  function estimateCost(s) {
+    let cost = 0;
+
+    (s.layers || []).forEach((L) => {
+      if (!L.on) return;
+      const w = FX_WEIGHT[L.effect] || 1.25;
+      const d = ((L.params && L.params.density) || 40) / 100;
+      const sc = ((L.params && L.params.scale) || 20) / 48;
+      cost += 9.5 * w * (0.45 + 0.8 * d) * (0.7 + 0.35 * sc);
+    });
+
+    (s.lfos || []).forEach((l) => {
+      if (!l.on) return;
+      const targetParam = String(l.target || '').split('|')[1];
+      cost += COSTLY.includes(targetParam) ? 5.5 : 2.5;
+    });
+
+    const p = s.post || {};
+    const pm = p.postMode || 'direct';
+    if (pm === 'dither') {
+      const c = (p.cols && p.cols.dither) || 140;
+      cost += 10 + (c / LIMITS.post.cols.dither[1]) * 12;
+    } else if (pm === 'ascii') {
+      const c = (p.cols && p.cols.ascii) || 44;
+      cost += 20 + (c / LIMITS.post.cols.ascii[1]) * 26;
+    } else if (pm === 'halftone') {
+      const c = (p.cols && p.cols.halftone) || 40;
+      cost += 18 + (c / LIMITS.post.cols.halftone[1]) * 24;
+    } else {
+      cost += 4;
+    }
+
+    if (p.blur > 0) cost += 6;
+    if (p.sharp > 0) cost += 5;
+    if (p.edge > 0) cost += 5;
+    if (p.glow > 0) cost += 10;
+    if (p.grain > 0) cost += 6;
+    if (p.scan > 0) cost += 3;
+    if (p.symmetry && p.symmetry !== 'none') cost += 4;
+    if (pm === 'direct' && (p.paletteOn || p.contrast !== 0 || p.bright !== 0 || p.auto || p.invert)) {
+      cost += 5;
+    }
+
+    return Math.round(cost);
+  }
+
+  function balanceBudget(res, lightPool, rnd) {
+    let guard = 0;
+    while (estimateCost(res) > LIMITS.maxCost && guard++ < 24) {
+      const p = res.post;
+      if (p.glow > 0) {
+        p.glow = 0;
+        continue;
+      }
+      if (p.blur > 0 || p.sharp > 0 || p.edge > 0) {
+        p.blur = 0;
+        p.sharp = 0;
+        p.edge = 0;
+        continue;
+      }
+      if (p.grain > 0) {
+        p.grain = 0;
+        continue;
+      }
+      const onLayers = res.layers.filter((L) => L.on);
+      if (onLayers.length > 2) {
+        onLayers[onLayers.length - 1].on = false;
+        continue;
+      }
+      if (p.postMode !== 'direct' && p.cols[p.postMode] > LIMITS.post.cols[p.postMode][0] + 10) {
+        p.cols[p.postMode] = Math.max(
+          LIMITS.post.cols[p.postMode][0],
+          Math.round(p.cols[p.postMode] * 0.78)
+        );
+        continue;
+      }
+      const heavyLayer = onLayers.find((L) => (FX_WEIGHT[L.effect] || 1) > 1.3);
+      if (heavyLayer && lightPool.length) {
+        heavyLayer.effect = lightPool[Math.floor(rnd() * lightPool.length)];
+        continue;
+      }
+      if (onLayers.length > 1) {
+        onLayers[onLayers.length - 1].on = false;
+        continue;
+      }
+      onLayers.forEach((L) => {
+        L.params.density = Math.max(LIMITS.params.density[0], Math.round(L.params.density * 0.75));
+      });
+      res.lfos.forEach((l) => {
+        l.on = false;
+      });
+    }
+    return estimateCost(res);
+  }
 
   function scene(o, rnd = Math.random) {
     const int = ([a, b]) => a + Math.floor(rnd() * (b - a + 1));
@@ -65,7 +182,6 @@
       o.params.forEach((p) => {
         params[p.id] = value(p.id);
       });
-      /* La capa inferior se dibuja sobre fondo: overlay la dejaría invisible. */
       const bottom = i === active[0];
       if (bottom) params.opacity = int([80, 100]);
       const blend = pick(bottom ? o.blends.filter((b) => b !== 'overlay') : o.blends);
@@ -88,7 +204,7 @@
         depth = Math.max(0, Math.min(depth, Math.floor(room / 4)));
       }
       return {
-        on: rnd() < 0.5,
+        on: rnd() < 0.48,
         shape: pick(o.shapes),
         rate: flt(LIMITS.lfoRate, 2),
         depth,
@@ -131,30 +247,33 @@
       gamma: +(Math.round(flt(PL.gamma, 2) * 20) / 20).toFixed(2),
       black: int(PL.black),
       white: int(PL.white),
-      blur: rnd() < 0.35 ? int(PL.blur) : 0,
-      sharp: int(PL.sharp),
-      edge: rnd() < 0.45 ? int(PL.edge) : 0,
-      noise: rnd() < 0.45 ? int(PL.noise) : 0,
+      blur: rnd() < 0.3 ? int(PL.blur) : 0,
+      sharp: rnd() < 0.4 ? int(PL.sharp) : 0,
+      edge: rnd() < 0.4 ? int(PL.edge) : 0,
+      noise: rnd() < 0.4 ? int(PL.noise) : 0,
       invert: rnd() < 0.18,
       auto: rnd() < 0.35,
-      scan: rnd() < 0.55 ? int(PL.scan) : 0,
-      grain: rnd() < 0.55 ? int(PL.grain) : 0,
+      scan: rnd() < 0.45 ? int(PL.scan) : 0,
+      grain: rnd() < 0.45 ? int(PL.grain) : 0,
       vig: int(PL.vig),
-      glow: rnd() < 0.5 ? int(PL.glow) : 0,
+      glow: rnd() < 0.4 ? int(PL.glow) : 0,
       symmetry: pick(o.symmetries || ['none', 'mirror-x', 'mirror-y', 'quad']),
       zoom: int(PL.zoom),
     };
 
-    return {
+    const res = {
       layers,
       lfos,
       data: pick(o.charsets),
       mode: pick(['linear', 'smooth', 'step']),
       post,
     };
+    const lightPool = o.effects.filter((e) => LIGHT_FX.includes(e));
+    res.estimatedCost = balanceBudget(res, lightPool.length ? lightPool : o.effects, rnd);
+    return res;
   }
 
-  const api = { LIMITS, scene };
+  const api = { LIMITS, FX_WEIGHT, estimateCost, scene };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SynthRandom = api;
 })(this);

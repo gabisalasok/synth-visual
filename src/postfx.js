@@ -49,10 +49,10 @@
   ]);
 
   const SYMMETRIES = Object.freeze([
-    ['none', 'Normal'],
-    ['mirror-x', 'Espejo X'],
-    ['mirror-y', 'Espejo Y'],
-    ['quad', 'Cuádruple'],
+    ['none', '1×'],
+    ['mirror-x', '| X'],
+    ['mirror-y', '— Y'],
+    ['quad', '4×'],
   ]);
 
   const FONTS = Object.freeze([
@@ -555,7 +555,7 @@
       gg += (pool.G[p] - gg) * mix;
       b += (pool.B[p] - b) * mix;
     }
-    return (((r | 0) << 16) | ((gg | 0) << 8) | (b | 0));
+    return ((r & 248) << 16) | ((gg & 248) << 8) | (b & 248);
   }
 
   function addShape(ctx, shape, x, y, cs, d, gain, th) {
