@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Synth Visual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Major+Mono+Display&display=swap">
+<link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">synth <b>visual</b></div>
+    <div id="chips" role="tablist" aria-label="Capas"></div>
+    <div class="grow"></div>
+    <span id="msg" role="status"></span>
+    <div class="seg" id="fpsSeg" aria-label="Límite de cuadros por segundo"><button data-fps="30">30</button><button data-fps="60" class="on">60</button></div>
+    <span id="load" title="Tiempo de render frente al presupuesto por cuadro">LOAD 0%</span>
+    <select id="presetSel" aria-label="Presets"><option value="">PRESET</option></select>
+    <button id="bRandom">Random</button>
+    <button id="bUndo" title="Volver al estado anterior al último Random" disabled>Deshacer</button>
+    <button id="bFrame">Frame</button>
+    <button id="bProject">Proyecto</button>
+  </header>
+
+  <main id="stage"><canvas id="cv"></canvas><div id="hud"></div></main>
+
+  <aside id="side">
+    <section>
+      <div class="sec-h"><b>DATA</b><span>texto o códigos</span></div>
+      <input type="text" id="data" value="ASCII SYNTH 2026 ~#@&%+=/" spellcheck="false" aria-label="Fuente de caracteres">
+      <div class="cs" id="charsets"></div>
+    </section>
+    <section>
+      <div class="sec-h"><b id="layerTitle">CAPA L1</b><span>doble click = reset</span></div>
+      <div class="row2"><select id="effSel" aria-label="Efecto"></select><select id="blendSel" aria-label="Mezcla"></select></div>
+      <div id="faders"></div>
+    </section>
+    <section>
+      <div class="sec-h"><b>LFO</b><span>modulación continua</span></div>
+      <div id="lfos"></div>
+    </section>
+  </aside>
+
+  <section id="tl">
+    <div class="tl-bar">
+      <div class="seg"><button id="bPlay">▶ Play</button><button id="bStop" aria-label="Stop">■</button><button id="bRec" class="rec">● Rec</button><button id="bLoop">⟲ Loop</button></div>
+      <div class="seg" id="modeSeg"><button data-m="linear" class="on">Lin</button><button data-m="smooth">Smooth</button><button data-m="step">Step</button></div>
+      <button id="bSnap">Snap</button>
+      <output id="clock">00:00.0</output>
+      <label for="dur">DUR <input type="number" id="dur" min="5" max="300" step="5" value="30">s</label>
+      <span class="tl-title">Automatización · <b id="tlLayer">L1</b></span>
+      <span class="hint">click: nodo · arrastrar: mover · shift o click der.: borrar · en EFFECT, click sobre un bloque cambia el efecto</span>
+    </div>
+    <div id="lanes-scroll">
+      <div id="lanes-inner">
+        <div class="ruler-row"><div class="lane-label">TIEMPO</div><div class="ruler-wrap"><canvas id="ruler"></canvas></div></div>
+        <div id="lanes"></div>
+        <div id="playhead"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="modal" hidden>
+  <div class="m-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <h2 id="mTitle"></h2>
+    <p id="mHelp"></p>
+    <textarea id="mText" spellcheck="false" aria-label="Proyecto JSON"></textarea>
+    <img id="mImg" alt="Frame capturado" hidden>
+    <div class="m-act" id="mAct"></div>
+  </div>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="src/random.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
