@@ -121,15 +121,45 @@
   const postRenderer = PostFX.createRenderer();
   const exportPostRenderer = PostFX.createRenderer();
 
-  let W = 0;
-  let H = 0;
+  let W = 1920;
+  let H = 1080;
+  let stageModeLabel = 'HD';
+  let isExpanded = false;
+  let isFull = false;
+
+  function getStageDisplayInfo() {
+    const nativeFull = document.fullscreenElement === stageWrap;
+    const browserFull = isExpanded || isFull;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const vw = Math.max(1, window.innerWidth || stageEl.clientWidth || 1920);
+    const vh = Math.max(1, window.innerHeight || stageEl.clientHeight || 1080);
+    const sw = Math.max(1, (window.screen && window.screen.width) || vw);
+    const sh = Math.max(1, (window.screen && window.screen.height) || vh);
+
+    if (nativeFull) {
+      const w = clamp(Math.max(1920, Math.round(Math.max(vw, sw) * dpr)), 1080, 2560);
+      const h = clamp(Math.round(w * (vh / vw)), 640, 2560);
+      return { w, h, mode: 'FULLSCREEN' };
+    }
+    if (browserFull) {
+      const w = clamp(Math.max(1920, Math.round(vw * dpr)), 1080, 2560);
+      const h = clamp(Math.round(w * (vh / vw)), 640, 2560);
+      return { w, h, mode: 'NAVEGADOR' };
+    }
+    if (vw < vh && vw < 760) {
+      const w = 1080;
+      const h = clamp(Math.round(w * (vh / vw)), 1080, 1920);
+      return { w, h, mode: 'MÓVIL' };
+    }
+    return { w: 1920, h: 1080, mode: '1080P' };
+  }
+
   function fit() {
-    const r = stageEl.getBoundingClientRect();
-    const nw = Math.max(0, Math.floor(r.width));
-    const nh = Math.max(0, Math.floor(r.height));
-    if (nw && nh && (W !== nw || H !== nh)) {
-      W = nw;
-      H = nh;
+    const info = getStageDisplayInfo();
+    stageModeLabel = info.mode;
+    if (W !== info.w || H !== info.h || cv.width !== info.w || cv.height !== info.h) {
+      W = info.w;
+      H = info.h;
       cv.width = W;
       cv.height = H;
       masterCv.width = W;
@@ -137,6 +167,7 @@
     }
   }
   new ResizeObserver(fit).observe(stageEl);
+  window.addEventListener('resize', fit);
 
   function seededPrng(seed) {
     let a = seed >>> 0;
@@ -388,9 +419,9 @@
   }
 
   function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch, colScale = 1, skipGlow = false) {
-    const rw = colScale < 0.99 ? Math.max(180, Math.round(cw * colScale)) : cw;
-    const rh = colScale < 0.99 ? Math.max(110, Math.round(ch * colScale)) : ch;
-    const pxScale = rw / Math.max(1, W);
+    const rw = colScale < 0.99 ? Math.max(480, Math.round(cw * colScale)) : cw;
+    const rh = colScale < 0.99 ? Math.max(270, Math.round(ch * colScale)) : ch;
+    const pxScale = Math.min(rw / 1280, rh / 720);
     if (srcCv.width !== rw || srcCv.height !== rh) {
       srcCv.width = rw;
       srcCv.height = rh;
@@ -453,7 +484,7 @@
     const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng, prevGL = activeGL, prevGN = activeGN;
     W = ew;
     H = eh;
-    PX_SCALE = Math.min(ew / snap.refW, eh / snap.refH);
+    PX_SCALE = Math.min(ew / 1280, eh / 720);
     activeGL = snap.gl;
     activeGN = snap.gl.length || 1;
     activeFont = PostFX.fontStack(snap.post.font);
@@ -597,6 +628,7 @@
     setButtonIcon($('#bUndo'), 'undo');
     setButtonIcon($('#bFrame'), 'camera');
     setButtonIcon($('#bVideoRec'), 'video');
+    setButtonIcon($('#bExpand'), 'expand');
     setButtonIcon($('#bFull'), 'fullscreen');
     setButtonIcon($('#bZen'), 'eyeOff');
     setButtonIcon($('#bTheme'), 'theme');
@@ -624,15 +656,25 @@
   $('#bTheme').onclick = () => applyTheme(theme === 'light' ? 'dark' : 'light');
   applyTheme(theme);
 
-  let isFull = false;
   function syncFullscreenUI() {
     const nativeFull = document.fullscreenElement === stageWrap;
-    const active = nativeFull || isFull;
-    stageWrap.classList.toggle('is-fullscreen', active && !nativeFull);
+    const active = nativeFull || isFull || isExpanded;
+    stageWrap.classList.toggle('is-fullscreen', active);
     stageEl.classList.toggle('is-fullscreen', active);
-    setButtonIcon($('#bFull'), active ? 'exitFull' : 'fullscreen');
-    $('#bFull').classList.toggle('on', active);
-    setTimeout(fit, 30);
+    setButtonIcon($('#bFull'), (nativeFull || isFull) ? 'exitFull' : 'fullscreen');
+    setButtonIcon($('#bExpand'), isExpanded ? 'exitFull' : 'expand');
+    $('#bFull').classList.toggle('on', nativeFull || isFull);
+    $('#bExpand').classList.toggle('on', isExpanded);
+    fit();
+    setTimeout(fit, 40);
+  }
+  function toggleExpand() {
+    if (document.fullscreenElement === stageWrap) {
+      try { document.exitFullscreen(); } catch (_) {}
+    }
+    isFull = false;
+    isExpanded = !isExpanded;
+    syncFullscreenUI();
   }
   async function toggleFullscreen() {
     if (document.fullscreenElement === stageWrap) {
@@ -646,12 +688,14 @@
       syncFullscreenUI();
       return;
     }
+    isExpanded = false;
     isFull = true;
     if (stageWrap.requestFullscreen) {
       try { await stageWrap.requestFullscreen(); } catch (_) {}
     }
     syncFullscreenUI();
   }
+  $('#bExpand').onclick = toggleExpand;
   $('#bFull').onclick = toggleFullscreen;
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement) isFull = false;
@@ -1617,11 +1661,7 @@
 
   function exportDims() {
     const k = $('#expSize').value;
-    if (k === 'stage') {
-      const ew = clamp(Math.max(1920, W * 2), 640, 3840);
-      const eh = Math.max(360, Math.round(ew * (Math.max(1, H) / Math.max(1, W))));
-      return [ew, eh];
-    }
+    if (k === 'stage') return [Math.max(1920, W), Math.max(1080, H)];
     return k.split('x').map(Number);
   }
 
@@ -1674,8 +1714,8 @@
     const ta = $('#mText'), img = $('#mImg');
     if (kind === 'frame') {
       const snap = createFrozenSnapshot();
-      const ew = clamp(Math.max(1920, snap.refW * 2), 1280, 3840);
-      const eh = Math.max(480, Math.round(ew * (snap.refH / snap.refW)));
+      const ew = snap.refW;
+      const eh = snap.refH;
       const outCv = renderFrozenHD(snap, ew, eh);
       const dataUrl = outCv.toDataURL('image/png');
 
@@ -1729,11 +1769,12 @@
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       modal.hidden = true;
-      if (isFull) { isFull = false; syncFullscreenUI(); }
+      if (isFull || isExpanded) { isFull = false; isExpanded = false; syncFullscreenUI(); }
     }
     const tag = (e.target.tagName || '').toLowerCase();
     if (['input', 'textarea', 'select'].includes(tag)) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); toggleExpand(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
     else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); toggleZen(); }
     else if (e.key >= '1' && e.key <= '4') selectLayer(+e.key - 1);
@@ -1830,7 +1871,7 @@
 
       const activeNames = layers.filter((L) => L.on).map((L) => 'L' + (L.i + 1) + ' ' + FXNAME[L.effect]).join(' + ') || 'SIN CAPAS';
       const postTag = post.postMode === 'direct' ? (post.paletteOn ? post.palette : 'DIRECTO') : post.postMode.toUpperCase();
-      $('#hud').textContent = `${activeNames} · ${postTag} · ${fps}fps`;
+      $('#hud').textContent = `${activeNames} · ${postTag} · ${W}×${H} · ${stageModeLabel} · ${fps}fps`;
     }
   }
   requestAnimationFrame(frame);
