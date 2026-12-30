@@ -125,23 +125,30 @@
     GN = GL.length;
   }
 
-  /* ---------- render ---------- */
+  /* ---------- render (WebGL1 GPU primario + respaldo Canvas 2D) ---------- */
   const stageWrap = $('#stageWrap');
   const stageEl = $('#stage');
   const cv = $('#cv');
-  const ctx = cv.getContext('2d', { alpha: false });
+  const webgl = window.SynthWebGL ? window.SynthWebGL.create(cv) : null;
+  const ctx = webgl ? null : cv.getContext('2d', { alpha: false });
   const masterCv = document.createElement('canvas');
   const masterCtx = masterCv.getContext('2d', { alpha: false });
   const postCv = document.createElement('canvas');
   const postCtx = postCv.getContext('2d', { alpha: false });
   const postRenderer = PostFX.createRenderer();
   const exportPostRenderer = PostFX.createRenderer();
+  let activeWebGL = null;
 
   let W = isLiteDevice ? 640 : 1920;
   let H = isLiteDevice ? 360 : 1080;
   let stageModeLabel = isLiteDevice ? 'LITE' : '1080P';
   let isExpanded = false;
   let isFull = false;
+  let moreControlsOpen = false;
+
+  function isCompactMobileUI() {
+    return isLiteDevice && !moreControlsOpen;
+  }
 
   /* 4 niveles discretos de calidad con histéresis: evita realocar canvases cuadro a cuadro */
   const QUALITY_TIERS = [
@@ -159,16 +166,23 @@
     const lite = isLiteActive();
     const nativeFull = document.fullscreenElement === stageWrap;
     const browserFull = isExpanded || isFull;
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const vw = Math.max(1, window.innerWidth || stageEl.clientWidth || 1280);
     const vh = Math.max(1, window.innerHeight || stageEl.clientHeight || 720);
 
     if (lite) {
       if (nativeFull || browserFull) {
-        const longMax = 720;
+        const longMax = webgl ? 960 : 720;
         const aspect = vw / vh;
-        const w = aspect >= 1 ? longMax : clamp(Math.round(longMax * aspect), 320, longMax);
-        const h = aspect >= 1 ? clamp(Math.round(longMax / aspect), 320, longMax) : longMax;
-        return { w, h, mode: nativeFull ? 'FULL LITE' : 'MÓVIL FULL' };
+        const w = aspect >= 1 ? longMax : clamp(Math.round(longMax * aspect), 360, longMax);
+        const h = aspect >= 1 ? clamp(Math.round(longMax / aspect), 360, longMax) : longMax;
+        return { w, h, mode: nativeFull ? 'FULL GPU' : 'MÓVIL FULL' };
+      }
+      if (webgl) {
+        const boxW = Math.max(320, stageEl.clientWidth || vw);
+        const w = clamp(Math.round((boxW * dpr) / 2) * 2, 540, 864);
+        const h = Math.round((w * 9) / 16 / 2) * 2;
+        return { w, h, mode: 'MÓVIL GPU' };
       }
       return { w: 640, h: 360, mode: 'MÓVIL LITE' };
     }
@@ -314,6 +328,12 @@
     /* Descarte rápido fuera de pantalla (incluye margen para rotación) */
     const pad = Math.abs(LROT) > 0.001 ? Math.max(W, H) * 0.35 + drawSz : drawSz;
     if (x < -pad || x > W + pad || y < -pad || y > H + pad) return;
+
+    /* Ruta GPU WebGL: 1 escritura a Float32Array sin Canvas 2D ni strings */
+    if (activeWebGL) {
+      activeWebGL.pushGlyph(i, x, y, drawSz, HB + h, l, a);
+      return;
+    }
 
     if (!useVectorText && synthAtlasReady) {
       const idx = ((i | 0) % activeGN + activeGN) % activeGN;
@@ -594,7 +614,77 @@
     W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng;
   }
 
+  function renderSceneWebGL(cw, ch) {
+    const lite = isLiteActive();
+    const tier = QUALITY_TIERS[govTier] || QUALITY_TIERS[0];
+    let onCount = 0;
+    for (let i = 0; i < layers.length; i++) if (layers[i].on) onCount++;
+    activeLayerCount = Math.max(1, onCount);
+
+    let activeLfos = 0;
+    for (let i = 0; i < lfos.length; i++) if (lfos[i].on) activeLfos++;
+    const lfoFactor = activeLfos >= 3 ? 0.92 : 1;
+    const layerShare = 1 / Math.pow(activeLayerCount, 0.38);
+    const devBase = lite ? 0.68 : 1.0;
+    fxDensityScale = clamp(devBase * layerShare * tier.detail * lfoFactor, 0.25, 1.0);
+    maxFieldCells = Math.max(
+      140,
+      Math.round((lite ? 480 : 1200) * layerShare * tier.detail * lfoFactor)
+    );
+
+    const fboLongCap = lite ? 560 : 1280;
+    const longSide = Math.max(cw, ch) || 1;
+    const fboScale = Math.min(1, (fboLongCap * tier.res) / longSide);
+    const fw = Math.max(lite ? 256 : 480, Math.round((cw * fboScale) / 2) * 2);
+    const fh = Math.max(lite ? 144 : 270, Math.round((ch * fboScale) / 2) * 2);
+    const pxScale = Math.min(fw / 1280, fh / 720);
+
+    webgl.ensureSizes(cw, ch, fw, fh);
+    webgl.ensureGlyphAtlas(GL, PostFX.fontStack(post.font));
+
+    const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng;
+    W = fw; H = fh;
+    PX_SCALE = pxScale;
+    activePrng = Math.random;
+    activeGL = GL;
+    activeGN = GN;
+    useVectorText = false;
+    activeWebGL = webgl;
+
+    for (let i = 0; i < layers.length; i++) {
+      const L = layers[i];
+      if (!L.on) continue;
+      R = L.eff;
+      T = L.t;
+      D = R.density / 100;
+      DI = R.distort;
+      PU = R.pulse / 100;
+      SZ = R.scale;
+      HB = R.hue + L.hp;
+      CH = R.chaos * 0.6 * pxScale;
+      CX = fw * 0.5;
+      CY = fh * 0.5;
+      LROT = L.rot;
+
+      webgl.beginLayer(L.i, R.trail, L.rot);
+      FX[L.effect]();
+      webgl.endLayer();
+    }
+
+    activeWebGL = null;
+    W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng;
+
+    const postColScale = clamp(tier.post * (lite ? 0.85 : 1.0), 0.45, 1.0);
+    const skipGlow = !tier.glow;
+    webgl.compositeAndPost(layers, post, PostFX, postColScale, skipGlow, lite);
+  }
+
   function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch) {
+    if (webgl && webgl.isReady()) {
+      renderSceneWebGL(cw, ch);
+      return;
+    }
+    if (!targetCtx) return;
     const lite = isLiteActive();
     const tier = QUALITY_TIERS[govTier] || QUALITY_TIERS[0];
     let onCount = 0;
@@ -727,7 +817,7 @@
     tmpCtx.fillRect(0, 0, ew, eh);
 
     const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng, prevGL = activeGL, prevGN = activeGN;
-    const prevVec = useVectorText, prevDens = fxDensityScale, prevMaxCells = maxFieldCells;
+    const prevVec = useVectorText, prevDens = fxDensityScale, prevMaxCells = maxFieldCells, prevWgl = activeWebGL;
     W = ew;
     H = eh;
     PX_SCALE = Math.min(ew / 1280, eh / 720);
@@ -735,6 +825,7 @@
     activeGN = snap.gl.length || 1;
     activeFont = PostFX.fontStack(snap.post.font);
     useVectorText = true;
+    activeWebGL = null;
     fxDensityScale = 1;
     maxFieldCells = 9500;
 
@@ -789,7 +880,7 @@
     });
 
     W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng; activeGL = prevGL; activeGN = prevGN;
-    useVectorText = prevVec; fxDensityScale = prevDens; maxFieldCells = prevMaxCells;
+    useVectorText = prevVec; fxDensityScale = prevDens; maxFieldCells = prevMaxCells; activeWebGL = prevWgl;
     tmpCtx.globalAlpha = 1;
     tmpCtx.globalCompositeOperation = 'source-over';
 
@@ -1072,7 +1163,7 @@
       oled.append(oTitle, effSel);
 
       const blendSel = document.createElement('select');
-      blendSel.className = 'hw-select';
+      blendSel.className = 'hw-select adv-ctrl';
       blendSel.setAttribute('aria-label', 'Mezcla L' + (L.i + 1));
       BLENDS.forEach(([v, t]) => {
         const o = document.createElement('option');
@@ -1083,7 +1174,7 @@
       blendSel.onchange = () => { L.blend = blendSel.value; };
 
       const meters = document.createElement('div');
-      meters.className = 'v-meters';
+      meters.className = 'v-meters adv-ctrl';
       const meterBars = {};
       [['density', 'DEN'], ['speed', 'SPD'], ['distort', 'DST'], ['opacity', 'MIX']].forEach(([pid, short]) => {
         const m = document.createElement('div');
@@ -1136,7 +1227,8 @@
     buildLanes();
   }
 
-  /* ---------- UI: 11 PERILLAS DE CAPA ---------- */
+  /* ---------- UI: 11 PERILLAS DE CAPA (6 esenciales + 5 avanzadas en móvil) ---------- */
+  const ESSENTIAL_PARAMS = new Set(['density', 'speed', 'distort', 'scale', 'hue', 'trail']);
   const layerKnobs = [];
   function buildLayerKnobs() {
     const box = $('#faders');
@@ -1155,6 +1247,7 @@
           syncLayerRack();
         },
       });
+      if (!ESSENTIAL_PARAMS.has(p.id)) knob.el.classList.add('adv-ctrl');
       box.appendChild(knob.el);
       layerKnobs.push({ p, knob });
     });
@@ -1729,6 +1822,20 @@
     fit();
     msg(next ? 'Modo Lite activado (ultra liviano)' : 'Modo HD activado');
   };
+  const bMore = $('#bMoreControls');
+  if (bMore) {
+    bMore.onclick = () => {
+      moreControlsOpen = !moreControlsOpen;
+      document.body.classList.toggle('show-more-controls', moreControlsOpen);
+      bMore.classList.toggle('on', moreControlsOpen);
+      bMore.setAttribute('aria-expanded', String(moreControlsOpen));
+      bMore.textContent = moreControlsOpen ? 'Menos controles' : 'Más controles';
+      if (moreControlsOpen) {
+        syncLayerKnobs();
+        setTimeout(() => { drawLfoScope(true); redrawAll(); }, 20);
+      }
+    };
+  }
 
   /* ---------- presets / random / proyecto / export HD ---------- */
   const PRESET_NAMES = Object.keys(PRESETS);
@@ -1990,8 +2097,9 @@
     if (kind === 'frame') {
       const snap = createFrozenSnapshot();
       const aspect = snap.refW / (snap.refH || 1);
-      const ew = aspect >= 1 ? Math.max(1920, snap.refW) : 1080;
-      const eh = aspect >= 1 ? Math.round(ew / aspect) : clamp(Math.round(ew / aspect), 1080, 1920);
+      const is169 = Math.abs(aspect - 16 / 9) < 0.02;
+      const ew = is169 ? 1920 : (aspect >= 1 ? Math.max(1920, snap.refW) : 1080);
+      const eh = is169 ? 1080 : (aspect >= 1 ? Math.round(ew / aspect) : clamp(Math.round(ew / aspect), 1080, 1920));
       const outCv = renderFrozenHD(snap, ew, eh);
       const dataUrl = outCv.toDataURL('image/png');
 
@@ -2162,22 +2270,24 @@
       }
     }
 
-    /* UI a ~20Hz y solo si es visible (cero DOM thrashing) */
+    /* UI a ~20Hz y solo si es visible (en móvil compacto salta repintado SVG continuo) */
     if (ts - uiAcc >= 50) {
       uiAcc = ts;
-      syncLayerKnobs();
-      if (!elTlPane.hidden) {
-        const clk = fmt(time);
-        if (clk !== lastClockTxt) {
-          elClock.textContent = clk;
-          lastClockTxt = clk;
+      if (!isCompactMobileUI()) {
+        syncLayerKnobs();
+        if (!elTlPane.hidden) {
+          const clk = fmt(time);
+          if (clk !== lastClockTxt) {
+            elClock.textContent = clk;
+            lastClockTxt = clk;
+          }
+          elPlayhead.style.setProperty('--ph', time / dur);
+          for (let i = 0; i < lanes.length; i++) {
+            if (lanes[i].dirty) { lanes[i].dirty = false; drawLane(lanes[i]); }
+          }
         }
-        elPlayhead.style.setProperty('--ph', time / dur);
-        for (let i = 0; i < lanes.length; i++) {
-          if (lanes[i].dirty) { lanes[i].dirty = false; drawLane(lanes[i]); }
-        }
+        drawLfoScope(false);
       }
-      drawLfoScope(false);
     }
 
     if (ts - acc > 180) {
@@ -2190,8 +2300,9 @@
 
       const activeNames = layers.filter((L) => L.on).map((L) => 'L' + (L.i + 1) + ' ' + FXNAME[L.effect]).join(' + ') || 'SIN CAPAS';
       const postTag = post.postMode === 'direct' ? (post.paletteOn ? post.palette : 'DIRECTO') : post.postMode.toUpperCase();
+      const engTag = webgl && webgl.isReady() ? 'GPU' : '2D';
       const tierTag = govTier > 0 ? ` · T${govTier}` : '';
-      elHud.textContent = `${activeNames} · ${postTag} · ${W}×${H} · ${stageModeLabel}${tierTag} · ${effFps}fps`;
+      elHud.textContent = `${activeNames} · ${postTag} · ${engTag} · ${W}×${H} · ${stageModeLabel}${tierTag} · ${effFps}fps`;
     }
   }
   requestAnimationFrame(frame);

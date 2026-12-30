@@ -862,12 +862,51 @@ body.is-recording #bZen {
 #mImg { width: 100%; border-radius: 12px; background: #000; }
 .m-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
-/* ---------- RESPONSIVE ---------- */
+.more-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* ---------- RESPONSIVE & MOBILE COMPACT ("Más controles") ---------- */
 @media (max-width: 960px) {
   .strips-grid { grid-template-columns: minmax(0, 1fr); }
   .layer-strips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mid-grid { grid-template-columns: minmax(0, 1fr); }
   .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .more-btn { display: inline-flex; }
+  body:not(.show-more-controls) .adv-ctrl,
+  body:not(.show-more-controls) .adv-section {
+    display: none !important;
+  }
+  body:not(.show-more-controls) #faders.knob-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 6px;
+  }
+  /* Quitar sombras pesadas y backdrop-filter en Android/iOS para máxima fluidez GPU */
+  .hw-card, .hw-strip, .overlay-pill, .preset-nav {
+    box-shadow: none;
+    border-width: 1px;
+  }
+  #stage {
+    box-shadow: none;
+    border-radius: 14px;
+  }
+  .hud-pill, #modal {
+    backdrop-filter: none;
+  }
+  .k-cap {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+  .hw-strip {
+    padding: 8px;
+    gap: 6px;
+  }
+  .k-slots { display: none; }
+  body.show-more-controls .k-slots { display: flex; }
 }
 @media (max-width: 600px) {
   .lfo-editor { grid-template-columns: minmax(0, 1fr); }

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap">
-<link rel="stylesheet" href="styles/main.css?v=7">
+<link rel="stylesheet" href="styles/main.css?v=10">
 </head>
 <body>
 <div id="app">
@@ -26,17 +26,18 @@
 
     <div class="bar-right">
       <span id="msg" role="status" aria-live="polite"></span>
-      <span id="layersCount" class="tel-pill">2/4</span>
+      <span id="layersCount" class="tel-pill adv-ctrl">2/4</span>
       <div class="cpu-meter" title="Uso de recursos por cuadro">
         <span class="cpu-lbl">CPU</span>
         <div class="cpu-track"><i id="cpuBar"></i></div>
         <output id="load">0%</output>
       </div>
-      <div class="seg-mini" id="fpsSeg" aria-label="FPS">
+      <div class="seg-mini adv-ctrl" id="fpsSeg" aria-label="FPS">
         <button type="button" data-fps="30">30</button>
         <button type="button" data-fps="60" class="on">60</button>
       </div>
-      <button type="button" id="bLite" class="hw-btn small" title="Modo Lite (ultra liviano para celular / 4 capas)" aria-pressed="false">LITE</button>
+      <button type="button" id="bLite" class="hw-btn small adv-ctrl" title="Modo Lite (ultra liviano para celular / 4 capas)" aria-pressed="false">LITE</button>
+      <button type="button" id="bMoreControls" class="hw-btn small more-btn" aria-expanded="false">Más controles</button>
       <button type="button" id="bTheme" class="icon-btn sm" title="Claro / Oscuro / Auto" aria-label="Cambiar tema"></button>
     </div>
   </header>
@@ -49,9 +50,9 @@
       <div id="stageOverlay" class="stage-overlay" role="toolbar" aria-label="Controles de vista previa">
         <div class="overlay-pill">
           <button type="button" id="bPlayTop" class="icon-btn primary" title="Reproducir / Pausar (Espacio)" aria-label="Reproducir o pausar"></button>
-          <button type="button" id="bStopTop" class="icon-btn" title="Detener y volver al inicio" aria-label="Detener"></button>
-          <button type="button" id="bRecTop" class="icon-btn rec" title="Grabar automatización" aria-label="Grabar automatización"></button>
-          <button type="button" id="bLoopTop" class="icon-btn" title="Bucle" aria-label="Bucle"></button>
+          <button type="button" id="bStopTop" class="icon-btn adv-ctrl" title="Detener y volver al inicio" aria-label="Detener"></button>
+          <button type="button" id="bRecTop" class="icon-btn rec adv-ctrl" title="Grabar automatización" aria-label="Grabar automatización"></button>
+          <button type="button" id="bLoopTop" class="icon-btn adv-ctrl" title="Bucle" aria-label="Bucle"></button>
         </div>
         <div class="overlay-pill">
           <button type="button" id="bRandom" class="icon-btn" title="Random completo acotado" aria-label="Random"></button>
@@ -59,10 +60,10 @@
         </div>
         <div class="overlay-pill">
           <button type="button" id="bFrame" class="icon-btn" title="Capturar frame HD exacto desde código" aria-label="Capturar frame HD"></button>
-          <button type="button" id="bVideoRec" class="icon-btn rec" title="Grabar video limpio (sin botones)" aria-label="Grabar video limpio"></button>
-          <button type="button" id="bExpand" class="icon-btn" title="Expandir en navegador (E)" aria-label="Expandir en navegador"></button>
+          <button type="button" id="bVideoRec" class="icon-btn rec adv-ctrl" title="Grabar video limpio (sin botones)" aria-label="Grabar video limpio"></button>
+          <button type="button" id="bExpand" class="icon-btn adv-ctrl" title="Expandir en navegador (E)" aria-label="Expandir en navegador"></button>
           <button type="button" id="bFull" class="icon-btn" title="Pantalla completa total (F)" aria-label="Pantalla completa"></button>
-          <button type="button" id="bZen" class="icon-btn" title="Ocultar controles sobre vista previa (H)" aria-label="Ocultar controles"></button>
+          <button type="button" id="bZen" class="icon-btn adv-ctrl" title="Ocultar controles sobre vista previa (H)" aria-label="Ocultar controles"></button>
         </div>
       </div>
 
@@ -76,7 +77,7 @@
     <section id="stripsRow" class="strips-grid" aria-label="Generadores y fuente">
       <div id="layerRack" class="layer-strips"></div>
 
-      <div class="hw-strip" id="dataMod">
+      <div class="hw-strip adv-section" id="dataMod">
         <div class="strip-top">
           <span class="strip-tag">OPTICS</span>
           <label class="color-dot" title="Color de fondo">
@@ -127,10 +128,10 @@
           </div>
         </div>
 
-        <div class="mode-strip" data-for="dither" hidden>
+        <div class="mode-strip adv-ctrl" data-for="dither" hidden>
           <select id="fxAlgo" class="hw-select" aria-label="Algoritmo dither"></select>
         </div>
-        <div class="mode-strip" data-for="ascii" hidden>
+        <div class="mode-strip adv-ctrl" data-for="ascii" hidden>
           <select id="fxRamp" class="hw-select" aria-label="Rampa ASCII">
             <option value="classic">Clásico</option>
             <option value="detailed">Detallado</option>
@@ -142,14 +143,14 @@
           <select id="fxFont" class="hw-select" aria-label="Tipografía"></select>
           <input type="text" id="fxCustomRamp" class="hw-input" maxlength="80" spellcheck="false" aria-label="Rampa personalizada" hidden>
         </div>
-        <div class="mode-strip" data-for="halftone" hidden>
+        <div class="mode-strip adv-ctrl" data-for="halftone" hidden>
           <div class="seg-mini full" id="htShapeSeg" role="group" aria-label="Forma halftone"></div>
         </div>
 
-        <div id="postKnobs" class="knob-grid compact"></div>
+        <div id="postKnobs" class="knob-grid compact adv-ctrl"></div>
 
         <div class="palette-grid" id="palettes"></div>
-        <div class="color-bar">
+        <div class="color-bar adv-ctrl">
           <label class="color-dot" title="Sombras"><span>S</span><input type="color" id="fxSh"></label>
           <label class="color-dot" title="Medios"><span>M</span><input type="color" id="fxMid"></label>
           <label class="color-dot" title="Luces"><span>L</span><input type="color" id="fxLi"></label>
@@ -161,7 +162,7 @@
     </section>
 
     <!-- 4. ROW 3: MATRIZ CENTRAL (LFO, TIMELINE, TONO, DETALLE, PRESETS, SALIDA) -->
-    <section class="hw-card matrix-card" id="matrixWin" aria-label="Matriz y exportación">
+    <section class="hw-card matrix-card adv-section" id="matrixWin" aria-label="Matriz y exportación">
       <nav class="matrix-tabs" id="matrixTabs" role="tablist" aria-label="Secciones de matriz">
         <button type="button" role="tab" data-mtab="lfo" aria-selected="true" class="on">LFO 1–4</button>
         <button type="button" role="tab" data-mtab="tl" aria-selected="false">TIMELINE</button>
@@ -272,11 +273,12 @@
   </div>
 </div>
 <input type="file" id="file" accept=".json,application/json" hidden>
-<script src="src/security.js?v=9"></script>
-<script src="src/postfx.js?v=9"></script>
-<script src="src/presets.js?v=9"></script>
-<script src="src/random.js?v=9"></script>
-<script src="src/knobs.js?v=9"></script>
-<script src="src/app.js?v=9"></script>
+<script src="src/security.js?v=10"></script>
+<script src="src/postfx.js?v=10"></script>
+<script src="src/presets.js?v=10"></script>
+<script src="src/random.js?v=10"></script>
+<script src="src/knobs.js?v=10"></script>
+<script src="src/webgl.js?v=10"></script>
+<script src="src/app.js?v=10"></script>
 </body>
 </html>
