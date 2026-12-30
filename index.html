@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap">
-<link rel="stylesheet" href="styles/main.css">
+<link rel="stylesheet" href="styles/main.css?v=7">
 </head>
 <body>
 <div id="app">
@@ -36,6 +36,7 @@
         <button type="button" data-fps="30">30</button>
         <button type="button" data-fps="60" class="on">60</button>
       </div>
+      <button type="button" id="bLite" class="hw-btn small" title="Modo Lite (ultra liviano para celular / 4 capas)" aria-pressed="false">LITE</button>
       <button type="button" id="bTheme" class="icon-btn sm" title="Claro / Oscuro / Auto" aria-label="Cambiar tema"></button>
     </div>
   </header>
@@ -271,11 +272,11 @@
   </div>
 </div>
 <input type="file" id="file" accept=".json,application/json" hidden>
-<script src="src/security.js"></script>
-<script src="src/postfx.js"></script>
-<script src="src/presets.js"></script>
-<script src="src/random.js"></script>
-<script src="src/knobs.js"></script>
-<script src="src/app.js"></script>
+<script src="src/security.js?v=9"></script>
+<script src="src/postfx.js?v=9"></script>
+<script src="src/presets.js?v=9"></script>
+<script src="src/random.js?v=9"></script>
+<script src="src/knobs.js?v=9"></script>
+<script src="src/app.js?v=9"></script>
 </body>
 </html>

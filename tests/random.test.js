@@ -90,3 +90,11 @@ test('cambia todos los valores de synth y de Cianotipia', () => {
   }
   for (const [k, v] of Object.entries(seen)) assert.ok(v.size > 1, k);
 });
+
+test('modo lite (móvil) respeta el presupuesto reducido en 1000 escenas', () => {
+  for (let n = 0; n < 1000; n++) {
+    const s = scene({ ...input(), lite: true });
+    assert.ok(s.estimatedCost <= LIMITS.liteMaxCost, `lite cost ${s.estimatedCost}`);
+    assert.ok(estimateCost(s) <= LIMITS.liteMaxCost);
+  }
+});

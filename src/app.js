@@ -50,6 +50,20 @@
     SÍMBOLOS: '+-*/=<>{}[]()|\\^~#@&%$',
   };
 
+  /* ---------- detección de dispositivo lite / móvil ---------- */
+  function detectLiteDevice() {
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const ua = (navigator && navigator.userAgent) || '';
+    const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(ua);
+    const vw = window.innerWidth || 1280;
+    return mobileUA || coarse || vw <= 768;
+  }
+  let liteManual = null;
+  let isLiteDevice = detectLiteDevice();
+  function isLiteActive() {
+    return liteManual !== null ? liteManual : isLiteDevice;
+  }
+
   let layers = [];
   let lfos = [];
   let post = PostFX.createPostState();
@@ -63,7 +77,7 @@
   let rec = false;
   let loop = false;
   let time = 0;
-  let fps = 60;
+  let fps = isLiteDevice ? 30 : 60;
   const touch = new Set();
   let GL = [];
   let GN = 1;
@@ -115,55 +129,89 @@
   const stageWrap = $('#stageWrap');
   const stageEl = $('#stage');
   const cv = $('#cv');
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext('2d', { alpha: false });
   const masterCv = document.createElement('canvas');
-  const masterCtx = masterCv.getContext('2d');
+  const masterCtx = masterCv.getContext('2d', { alpha: false });
+  const postCv = document.createElement('canvas');
+  const postCtx = postCv.getContext('2d', { alpha: false });
   const postRenderer = PostFX.createRenderer();
   const exportPostRenderer = PostFX.createRenderer();
 
-  let W = 1920;
-  let H = 1080;
-  let stageModeLabel = 'HD';
+  let W = isLiteDevice ? 640 : 1920;
+  let H = isLiteDevice ? 360 : 1080;
+  let stageModeLabel = isLiteDevice ? 'LITE' : '1080P';
   let isExpanded = false;
   let isFull = false;
 
+  /* 4 niveles discretos de calidad con histéresis: evita realocar canvases cuadro a cuadro */
+  const QUALITY_TIERS = [
+    { res: 1.0, detail: 1.0, post: 1.0, glow: true },
+    { res: 0.78, detail: 0.78, post: 0.78, glow: true },
+    { res: 0.60, detail: 0.58, post: 0.60, glow: false },
+    { res: 0.44, detail: 0.42, post: 0.44, glow: false },
+  ];
+  let govTier = 0;
+  let paceDiv = 1;
+  let lastTierChange = 0;
+
   function getStageDisplayInfo() {
+    isLiteDevice = detectLiteDevice();
+    const lite = isLiteActive();
     const nativeFull = document.fullscreenElement === stageWrap;
     const browserFull = isExpanded || isFull;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const vw = Math.max(1, window.innerWidth || stageEl.clientWidth || 1920);
-    const vh = Math.max(1, window.innerHeight || stageEl.clientHeight || 1080);
-    const sw = Math.max(1, (window.screen && window.screen.width) || vw);
-    const sh = Math.max(1, (window.screen && window.screen.height) || vh);
+    const vw = Math.max(1, window.innerWidth || stageEl.clientWidth || 1280);
+    const vh = Math.max(1, window.innerHeight || stageEl.clientHeight || 720);
+
+    if (lite) {
+      if (nativeFull || browserFull) {
+        const longMax = 720;
+        const aspect = vw / vh;
+        const w = aspect >= 1 ? longMax : clamp(Math.round(longMax * aspect), 320, longMax);
+        const h = aspect >= 1 ? clamp(Math.round(longMax / aspect), 320, longMax) : longMax;
+        return { w, h, mode: nativeFull ? 'FULL LITE' : 'MÓVIL FULL' };
+      }
+      return { w: 640, h: 360, mode: 'MÓVIL LITE' };
+    }
 
     if (nativeFull) {
-      const w = clamp(Math.max(1920, Math.round(Math.max(vw, sw) * dpr)), 1080, 2560);
-      const h = clamp(Math.round(w * (vh / vw)), 640, 2560);
+      const aspect = vw / vh;
+      const w = clamp(aspect >= 1 ? 1920 : Math.round(1920 * aspect), 1080, 1920);
+      const h = clamp(aspect >= 1 ? Math.round(1920 / aspect) : 1920, 640, 1920);
       return { w, h, mode: 'FULLSCREEN' };
     }
     if (browserFull) {
-      const w = clamp(Math.max(1920, Math.round(vw * dpr)), 1080, 2560);
-      const h = clamp(Math.round(w * (vh / vw)), 640, 2560);
+      const aspect = vw / vh;
+      const w = clamp(aspect >= 1 ? 1920 : Math.round(1920 * aspect), 1080, 1920);
+      const h = clamp(aspect >= 1 ? Math.round(1920 / aspect) : 1920, 640, 1920);
       return { w, h, mode: 'NAVEGADOR' };
-    }
-    if (vw < vh && vw < 760) {
-      const w = 1080;
-      const h = clamp(Math.round(w * (vh / vw)), 1080, 1920);
-      return { w, h, mode: 'MÓVIL' };
     }
     return { w: 1920, h: 1080, mode: '1080P' };
   }
 
+  let fpsManual = false;
+  function syncLiteUI() {
+    const lite = isLiteActive();
+    const b = $('#bLite');
+    if (b) {
+      b.classList.toggle('on', lite);
+      b.setAttribute('aria-pressed', String(lite));
+    }
+  }
   function fit() {
+    const prevLite = isLiteActive();
     const info = getStageDisplayInfo();
+    const nextLite = isLiteActive();
     stageModeLabel = info.mode;
+    if (prevLite !== nextLite && !fpsManual) {
+      fps = nextLite ? 30 : 60;
+      $$('#fpsSeg button').forEach((x) => x.classList.toggle('on', +x.dataset.fps === fps));
+    }
+    syncLiteUI();
     if (W !== info.w || H !== info.h || cv.width !== info.w || cv.height !== info.h) {
       W = info.w;
       H = info.h;
       cv.width = W;
       cv.height = H;
-      masterCv.width = W;
-      masterCv.height = H;
     }
   }
   new ResizeObserver(fit).observe(stageEl);
@@ -180,11 +228,79 @@
     };
   }
 
+  /* ---------- ATLAS GPU DE GLIFOS (0 fillText por cuadro en vivo) ---------- */
+  const HUE_BUCKETS = 24;
+  const BRIGHT_ROW = HUE_BUCKETS;
+  let synthAtlasCv = null;
+  let synthAtlasCtx = null;
+  let synthAtlasKey = '';
+  let synthAtlasCell = 36;
+  let glyphToCol = new Int16Array(0);
+  let synthAtlasReady = false;
+
+  function ensureSynthAtlas(glyphs, fontStackStr, cellPx) {
+    const uniq = [];
+    const map = new Map();
+    const n = glyphs.length;
+    if (glyphToCol.length !== n) glyphToCol = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      const ch = glyphs[i];
+      let col = map.get(ch);
+      if (col === undefined) {
+        if (uniq.length >= 48) {
+          col = i % uniq.length;
+        } else {
+          col = uniq.length;
+          uniq.push(ch);
+          map.set(ch, col);
+        }
+      }
+      glyphToCol[i] = col;
+    }
+
+    const key = `${uniq.join('')}|${fontStackStr}|${cellPx}`;
+    if (synthAtlasKey === key && synthAtlasCv) {
+      synthAtlasReady = true;
+      return synthAtlasCv;
+    }
+    if (!synthAtlasCv) {
+      synthAtlasCv = document.createElement('canvas');
+      synthAtlasCtx = synthAtlasCv.getContext('2d');
+    }
+    const cols = Math.max(1, uniq.length);
+    const rows = HUE_BUCKETS + 1;
+    synthAtlasCv.width = cols * cellPx;
+    synthAtlasCv.height = rows * cellPx;
+    synthAtlasCell = cellPx;
+
+    const g = synthAtlasCtx;
+    g.clearRect(0, 0, synthAtlasCv.width, synthAtlasCv.height);
+    g.font = `600 ${Math.round(cellPx * 0.84)}px ${fontStackStr}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+
+    for (let r = 0; r < rows; r++) {
+      g.fillStyle = r === BRIGHT_ROW ? '#ffffff' : `hsl(${r * (360 / HUE_BUCKETS)},90%,62%)`;
+      const py = (r + 0.52) * cellPx;
+      for (let c = 0; c < cols; c++) {
+        g.fillText(uniq[c], (c + 0.5) * cellPx, py);
+      }
+    }
+    synthAtlasKey = key;
+    synthAtlasReady = true;
+    return synthAtlasCv;
+  }
+
   let R, T, D, DI, PU, SZ, HB, CH, CX, CY, LROT, cL, curSize, activeFont;
   let PX_SCALE = 1;
   let activePrng = Math.random;
   let activeGL = GL;
   let activeGN = GN;
+  let useVectorText = false;
+  let fxDensityScale = 1;
+  let maxFieldCells = 1100;
+  let activeLayerCount = 2;
+  let lastAlphaQ = -1;
 
   function pick(i) { return activeGL[((i | 0) % activeGN + activeGN) % activeGN]; }
   function put(i, x, y, s, h, l, a) {
@@ -193,7 +309,30 @@
       x += (activePrng() - 0.5) * CH;
       y += (activePrng() - 0.5) * CH;
     }
-    const sz = Math.max(6, Math.round((s * PX_SCALE) / 2) * 2);
+    const drawSz = s * PX_SCALE;
+    if (drawSz < 2) return;
+    /* Descarte rápido fuera de pantalla (incluye margen para rotación) */
+    const pad = Math.abs(LROT) > 0.001 ? Math.max(W, H) * 0.35 + drawSz : drawSz;
+    if (x < -pad || x > W + pad || y < -pad || y > H + pad) return;
+
+    if (!useVectorText && synthAtlasReady) {
+      const idx = ((i | 0) % activeGN + activeGN) % activeGN;
+      const col = glyphToCol[idx];
+      const row = l >= 78 ? BRIGHT_ROW : (((((HB + h) % 360) + 360) % 360) * (HUE_BUCKETS / 360)) | 0;
+      const lumMod = l >= 78 ? 1 : 0.56 + 0.44 * clamp((l - 18) / 68, 0, 1);
+      const aq = clamp((a * lumMod * 20) | 0, 1, 20);
+      if (aq !== lastAlphaQ) {
+        cL.globalAlpha = aq * 0.05;
+        lastAlphaQ = aq;
+      }
+      const box = drawSz * (PX_SCALE < 0.65 ? 1.48 : 1.28);
+      const half = box * 0.5;
+      const cell = synthAtlasCell;
+      cL.drawImage(synthAtlasCv, col * cell, row * cell, cell, cell, x - half, y - half, box, box);
+      return;
+    }
+
+    const sz = Math.max(6, Math.round(drawSz / 2) * 2);
     if (sz !== curSize) {
       cL.font = sz + 'px ' + activeFont;
       curSize = sz;
@@ -206,8 +345,9 @@
     const rot = Math.abs(LROT) > 0.001;
     const px = rot ? (Math.hypot(W, H) - W) / 2 : 0;
     const py = rot ? (Math.hypot(W, H) - H) / 2 : 0;
-    let c = cell * PX_SCALE;
-    while (((W + 2 * px) / c) * ((H + 2 * py) / c) > 9500) c *= 1.15;
+    let c = (cell / Math.max(0.45, Math.sqrt(fxDensityScale))) * PX_SCALE;
+    const cap = maxFieldCells;
+    while (((W + 2 * px) / c) * ((H + 2 * py) / c) > cap) c *= 1.15;
     const i0 = Math.floor(-px / c), i1 = Math.ceil((W + px) / c);
     const j0 = Math.floor(-py / c), j1 = Math.ceil((H + py) / c);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(i, j, i * c, j * c);
@@ -221,12 +361,14 @@
   const FX = {
     flow() {
       const d = DI * PX_SCALE;
-      field(lerp(76, 20, D), (i, j, x, y) => {
+      field(lerp(76, 22, D), (i, j, x, y) => {
         put(i + j + (T * 3 | 0), x + Math.sin(j * 0.35 + T) * d * 0.7, y + Math.cos(i * 0.3 + T * 1.1) * d * 0.7, sp(T * 2 + i + j), i * 4 + j * 4, 52 + Math.sin(T + i * 0.3) * 18, 1);
       });
     },
     tunnel() {
-      const rings = 15, n = Math.round(6 + D * 22), maxR = Math.hypot(W, H) * 0.5, d = DI * PX_SCALE;
+      const rings = isLiteActive() && !useVectorText ? 10 : 14;
+      const n = Math.max(6, Math.round((6 + D * 18) * fxDensityScale));
+      const maxR = Math.hypot(W, H) * 0.5, d = DI * PX_SCALE;
       for (let k = 0; k < rings; k++) {
         const z = (k / rings + T * 0.12) % 1, r = z * z * maxR * 0.9 + 8 * PX_SCALE;
         for (let j = 0; j < n; j++) {
@@ -236,14 +378,21 @@
       }
     },
     spiral() {
-      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.5, d = DI * PX_SCALE;
+      const N = Math.max(48, Math.round((68 + D * 360) * fxDensityScale));
+      const R0 = Math.min(W, H) * 0.5, d = DI * PX_SCALE;
       for (let i = 0; i < N; i++) {
         const p = i / N, a = p * TAU * 5 + T, r = p * R0 + Math.sin(T * 2 + p * 9) * d * 0.5;
         put(i + (T * 4 | 0), CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + p * 0.9) * (1 + Math.sin(T * 3 - p * 12) * PU * 0.5), p * 300, 50 + p * 20, 1 - p * 0.4);
       }
     },
     fractal() {
-      const depth = D < 0.5 ? 4 : 5, spread = 0.45 + (DI / 100) * 1.1, len0 = Math.min(W, H) * 0.13;
+      let depth = D < 0.5 ? 4 : 5;
+      if (!useVectorText) {
+        const lite = isLiteActive();
+        if (lite && activeLayerCount >= 4 && govTier >= 2) depth = 3;
+        else if (lite || activeLayerCount >= 3 || govTier >= 1) depth = 4;
+      }
+      const spread = 0.45 + (DI / 100) * 1.1, len0 = Math.min(W, H) * 0.13;
       const rec_ = (x, y, len, ang, dp) => {
         if (dp === 0) return;
         const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
@@ -253,7 +402,8 @@
       for (let a = 0; a < 6; a++) rec_(CX, CY, len0 * (1 + Math.sin(T) * 0.15), (a / 6) * TAU + T * 0.15, depth);
     },
     particle() {
-      const N = Math.round(80 + D * 520), R0 = Math.min(W, H) * 0.62;
+      const N = Math.max(48, Math.round((68 + D * 360) * fxDensityScale));
+      const R0 = Math.min(W, H) * 0.62;
       for (let i = 0; i < N; i++) {
         const life = (T * 0.18 + i * 0.61803) % 1, a = i * 2.39996 + T * 0.15 + Math.sin(T * 0.7 + i) * DI * 0.004, r = life * R0;
         put(i, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.4 + life * 0.9) * (1 + Math.sin(T * 3 + i) * PU * 0.5), i * 3 + life * 120, 45 + life * 30, 1 - life);
@@ -261,13 +411,16 @@
     },
     wave() {
       const d = DI * PX_SCALE;
-      field(lerp(70, 22, D), (i, j, x, y) => {
+      field(lerp(70, 24, D), (i, j, x, y) => {
         const w1 = Math.sin(i * 0.35 + T * 2) * d * 0.6, w2 = Math.cos(j * 0.3 + T * 2.6) * d * 0.4, w3 = Math.sin((i + j) * 0.15 + T) * d * 0.3;
         put(i * j + (T * 5 | 0), x + w3 * 0.5, y + w1 + w2, sp(T + i + j), (w1 + w2) * 2 / PX_SCALE + i * 2, 50 + ((w1 + w2) / PX_SCALE) * 0.2, 1);
       });
     },
     kaleido() {
-      const segs = 8, wedge = TAU / segs, n = Math.round(16 + D * 72), R0 = Math.min(W, H) * 0.48, d = DI * PX_SCALE;
+      const segs = isLiteActive() && !useVectorText && activeLayerCount >= 3 ? 6 : 8;
+      const wedge = TAU / segs;
+      const n = Math.max(8, Math.round((12 + D * 42) * fxDensityScale));
+      const R0 = Math.min(W, H) * 0.48, d = DI * PX_SCALE;
       for (let i = 0; i < n; i++) {
         const p = i / n, th = p * TAU * 1.5 + T * 0.3, a = Math.abs(((th % wedge) + wedge) % wedge - wedge / 2), r = R0 * (0.12 + p * 0.88) + Math.sin(T * 1.3 + p * 8) * d * 0.6;
         for (let k = 0; k < segs; k++) for (let s = -1; s <= 1; s += 2) {
@@ -278,16 +431,17 @@
     },
     grid() {
       const dScale = DI * PX_SCALE;
-      field(lerp(72, 22, D), (i, j, x, y) => {
-        const dx = x - CX, dy = y - CY, d = (Math.hypot(dx, dy) || 1) / PX_SCALE, push = Math.sin(d * 0.018 - T * 2) * dScale * 0.55;
-        const rawDist = Math.hypot(dx, dy) || 1;
+      field(lerp(72, 24, D), (i, j, x, y) => {
+        const dx = x - CX, dy = y - CY, rawDist = Math.hypot(dx, dy) || 1;
+        const d = rawDist / PX_SCALE, push = Math.sin(d * 0.018 - T * 2) * dScale * 0.55;
         put((d / 22 | 0) + (T * 3 | 0), x + (dx / rawDist) * push, y + (dy / rawDist) * push, SZ * (1 + Math.sin(d * 0.02 - T * 2) * PU * 0.5), d * 0.35, 50 + Math.sin(d * 0.02 - T * 2) * 16, 1);
       });
     },
     orbit() {
       const base = Math.min(W, H) * 0.06, d = DI * PX_SCALE;
-      for (let o = 0; o < 7; o++) {
-        const n = Math.round(6 + D * 20) + o * 2, r = base * (o + 1.2) + Math.sin(T + o) * d * 0.4, dir = o % 2 ? 1 : -1;
+      const rings = isLiteActive() && !useVectorText && activeLayerCount >= 3 ? 5 : 7;
+      for (let o = 0; o < rings; o++) {
+        const n = Math.max(5, Math.round((6 + D * 18 + o * 2) * fxDensityScale)), r = base * (o + 1.2) + Math.sin(T + o) * d * 0.4, dir = o % 2 ? 1 : -1;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + T * dir * (0.5 + o * 0.12);
           put(i + o, CX + Math.cos(a) * r, CY + Math.sin(a) * r, SZ * (0.7 + Math.sin(T * 2 + o + i) * PU * 0.5), o * 40, 55, 1);
@@ -295,14 +449,17 @@
       }
     },
     plasma() {
-      const cell = lerp(44, 18, D), d = DI * PX_SCALE;
+      const cell = lerp(46, 20, D), d = DI * PX_SCALE;
+      const invCell = 1 / (cell * PX_SCALE);
       field(cell, (i, j, x, y) => {
-        const v = Math.sin(i * 0.18 + T) + Math.sin(j * 0.16 + T * 0.7) + Math.sin((i + j) * 0.12 + T * 1.3) + Math.sin(Math.hypot(i - CX / (cell * PX_SCALE), j - CY / (cell * PX_SCALE)) * 0.22 - T);
+        const v = Math.sin(i * 0.18 + T) + Math.sin(j * 0.16 + T * 0.7) + Math.sin((i + j) * 0.12 + T * 1.3) + Math.sin(Math.hypot(i - CX * invCell, j - CY * invCell) * 0.22 - T);
         put(Math.floor((v + 4) * 1.75), x + v * d * 0.12, y + v * d * 0.12, SZ * (1 + v * 0.12 * PU * 2), (v + 4) * 45, 35 + (v + 4) * 7, 1);
       });
     },
     matrix() {
-      const cw = lerp(44, 18, D) * PX_SCALE, cols = Math.ceil(W / cw) + 1, len = Math.round(8 + D * 12), d = DI * PX_SCALE;
+      const cw = (lerp(46, 20, D) / Math.max(0.5, Math.sqrt(fxDensityScale))) * PX_SCALE;
+      const cols = Math.min(isLiteActive() && !useVectorText ? 34 : 68, Math.ceil(W / cw) + 1);
+      const len = Math.max(5, Math.round((7 + D * 10) * fxDensityScale)), d = DI * PX_SCALE;
       for (let c = 0; c < cols; c++) {
         const h = hash(c + 1), head = (T * (120 + h * 160) * PX_SCALE + h * H * 5) % (H + len * cw), x = c * cw + Math.sin(T + c) * d * 0.15;
         for (let k = 0; k < len; k++) {
@@ -314,8 +471,10 @@
     },
     mandala() {
       const R0 = Math.min(W, H) * 0.48, d = DI * PX_SCALE;
-      for (let k = 0; k < 8; k++) {
-        const n = Math.round((8 + k * 4) * (0.5 + D * 0.75)), r = (R0 * (k + 1)) / 8 + Math.sin(T * 1.5 + k) * d * 0.2;
+      const rings = isLiteActive() && !useVectorText && activeLayerCount >= 3 ? 6 : 8;
+      for (let k = 0; k < rings; k++) {
+        const n = Math.max(6, Math.round((8 + k * 4) * (0.48 + D * 0.68) * fxDensityScale));
+        const r = (R0 * (k + 1)) / rings + Math.sin(T * 1.5 + k) * d * 0.2;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + T * 0.25 * (k % 2 ? 1 : -1), w = Math.sin(T * 2 + k + i * 0.7) * d * 0.18;
           put(k + i, CX + Math.cos(a) * (r + w), CY + Math.sin(a) * (r + w), SZ * (1 - k * 0.04) * (1 + Math.sin(T * 3 + i) * PU * 0.4), a * 40 + k * 28, 45 + k * 3, 1);
@@ -323,7 +482,7 @@
       }
     },
     vortex() {
-      const n = Math.round(32 + D * 120), R0 = Math.min(W, H) * 0.55, d = DI * PX_SCALE;
+      const n = Math.max(16, Math.round((24 + D * 84) * fxDensityScale)), R0 = Math.min(W, H) * 0.55, d = DI * PX_SCALE;
       for (let s = 0; s < 5; s++) {
         for (let i = 0; i < n; i++) {
           const p = i / n, a = p * TAU * 1.4 + (s / 5) * TAU + T * (s % 2 ? -0.8 : 0.8) + p * p * 3, r = Math.pow(p, 1.15) * R0 + Math.sin(T * 2 + s + p * 10) * d * 0.3;
@@ -332,7 +491,7 @@
       }
     },
     lissa() {
-      const n = Math.round(90 + D * 320), A = W * 0.42, B = H * 0.42;
+      const n = Math.max(36, Math.round((64 + D * 210) * fxDensityScale)), A = W * 0.42, B = H * 0.42;
       for (let c = 0; c < 3; c++) {
         for (let i = 0; i < n; i++) {
           const u = (i / n) * TAU, x = CX + Math.sin(u * (3 + c) + T * 0.6) * A, y = CY + Math.sin(u * (2 + c + DI / 100) + T * 0.4 + c) * B;
@@ -341,7 +500,8 @@
       }
     },
     terrain() {
-      const rows = 20, cols = Math.round(12 + D * 18), hz = H * 0.32, sc = T * 0.35, idx = Math.floor(sc), fr = sc - idx;
+      const rows = Math.max(10, Math.round(18 * Math.min(1, fxDensityScale + 0.15)));
+      const cols = Math.max(8, Math.round((12 + D * 16) * fxDensityScale)), hz = H * 0.32, sc = T * 0.35, idx = Math.floor(sc), fr = sc - idx;
       for (let j = 0; j < rows; j++) {
         const z = (j + fr) / rows, wid = j - idx, base = hz + z * z * (H - hz);
         for (let i = 0; i < cols; i++) {
@@ -352,10 +512,13 @@
     },
     ripple() {
       const R0 = Math.hypot(W, H) * 0.5, d = DI * PX_SCALE;
+      const rings = isLiteActive() && !useVectorText && activeLayerCount >= 3 ? 5 : 7;
+      const maxPts = isLiteActive() && !useVectorText ? 36 : 56;
       for (let c = 0; c < 3; c++) {
         const ox = CX + Math.sin(T * 0.4 + c * 2.1) * W * 0.25, oy = CY + Math.cos(T * 0.33 + c * 1.7) * H * 0.25;
-        for (let k = 0; k < 8; k++) {
-          const life = (k / 8 + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6, n = clamp(Math.round((TAU * r) / (lerp(46, 22, D) * PX_SCALE)), 8, 96);
+        for (let k = 0; k < rings; k++) {
+          const life = (k / rings + T * 0.12 + c * 0.3) % 1, r = life * R0 * 0.6;
+          const n = clamp(Math.round(((TAU * r) / (lerp(50, 26, D) * PX_SCALE)) * fxDensityScale), 6, maxPts);
           for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU + T * 0.2, rr = r + Math.sin(a * 4 + T * 3) * d * 0.15;
             put(k + i, ox + Math.cos(a) * rr, oy + Math.sin(a) * rr, SZ * (1 + PU * 0.4 * Math.sin(T * 4 + k)), c * 110 + life * 90, 50, 1 - life);
@@ -366,11 +529,13 @@
   };
 
   function layerCanvas(L, cw, ch) {
-    if (!L.cv || L.cv.width !== cw || L.cv.height !== ch) {
+    if (!L.cv) {
       L.cv = document.createElement('canvas');
+      L.cx = L.cv.getContext('2d');
+    }
+    if (L.cv.width !== cw || L.cv.height !== ch) {
       L.cv.width = cw;
       L.cv.height = ch;
-      L.cx = L.cv.getContext('2d');
     }
     return L.cx;
   }
@@ -395,9 +560,14 @@
     LROT = L.rot;
     activeFont = PostFX.fontStack(post.font);
 
+    if (!useVectorText) {
+      ensureSynthAtlas(activeGL, activeFont, isLiteActive() ? 30 : 40);
+    }
+
     const c = layerCanvas(L, W, H);
     cL = c;
-    if (clearFirst) {
+    c.globalAlpha = 1;
+    if (clearFirst || R.trail <= 4) {
       c.globalCompositeOperation = 'source-over';
       c.clearRect(0, 0, W, H);
     } else {
@@ -407,44 +577,119 @@
     }
     c.globalCompositeOperation = 'source-over';
     c.save();
-    c.translate(CX, CY);
-    c.rotate(L.rot);
-    c.translate(-CX, -CY);
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
+    if (Math.abs(L.rot) > 0.001) {
+      c.translate(CX, CY);
+      c.rotate(L.rot);
+      c.translate(-CX, -CY);
+    }
+    if (useVectorText) {
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+    }
     curSize = 0;
+    lastAlphaQ = -1;
     FX[L.effect]();
+    c.globalAlpha = 1;
     c.restore();
     W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng;
   }
 
-  function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch, colScale = 1, skipGlow = false) {
-    const rw = colScale < 0.99 ? Math.max(480, Math.round(cw * colScale)) : cw;
-    const rh = colScale < 0.99 ? Math.max(270, Math.round(ch * colScale)) : ch;
-    const pxScale = Math.min(rw / 1280, rh / 720);
-    if (srcCv.width !== rw || srcCv.height !== rh) {
-      srcCv.width = rw;
-      srcCv.height = rh;
+  function renderSceneTo(targetCtx, srcCv, srcCtx, cw, ch) {
+    const lite = isLiteActive();
+    const tier = QUALITY_TIERS[govTier] || QUALITY_TIERS[0];
+    let onCount = 0;
+    for (let i = 0; i < layers.length; i++) if (layers[i].on) onCount++;
+    activeLayerCount = Math.max(1, onCount);
+
+    /* Presupuesto cooperativo: repartir carga equitativamente si conviven L1+L2+L3+L4 + 4 LFOs */
+    let activeLfos = 0;
+    for (let i = 0; i < lfos.length; i++) if (lfos[i].on) activeLfos++;
+    const lfoFactor = activeLfos >= 3 ? 0.9 : 1;
+    const layerShare = 1 / Math.pow(activeLayerCount, 0.44);
+    const devBase = lite ? 0.56 : 1.0;
+    fxDensityScale = clamp(devBase * layerShare * tier.detail * lfoFactor, 0.22, 1.0);
+    maxFieldCells = Math.max(
+      120,
+      Math.round((lite ? 380 : 1000) * layerShare * tier.detail * lfoFactor)
+    );
+
+    const needsRaster =
+      post.postMode !== 'direct' || post.paletteOn || PostFX.hasToneOrDetailFilter(post);
+
+    /* Si PostFX va a submuestrear (Dither/ASCII/Halftone/Paleta), las capas sintetizadas
+       solo necesitan un buffer liviano (~384-512px) — elimina el cuello de botella GPU->CPU
+       de getImageData sin perder nada de nitidez en la salida final. */
+    let synthW, synthH;
+    if (needsRaster) {
+      const targetLong = Math.round((lite ? 320 : 480) * tier.res);
+      const longSide = Math.max(cw, ch) || 1;
+      const sc = Math.min(1, targetLong / longSide);
+      synthW = Math.max(192, Math.round((cw * sc) / 2) * 2);
+      synthH = Math.max(108, Math.round((ch * sc) / 2) * 2);
+    } else {
+      const baseWorkScale = lite ? 1.0 : (activeLayerCount >= 3 ? 0.67 : 0.78);
+      const workScale = clamp(baseWorkScale * tier.res, 0.34, 1.0);
+      const minW = lite ? 256 : 480;
+      const minH = lite ? 144 : 270;
+      synthW = Math.max(minW, Math.round((cw * workScale) / 2) * 2);
+      synthH = Math.max(minH, Math.round((ch * workScale) / 2) * 2);
+    }
+    const pxScale = Math.min(synthW / 1280, synthH / 720);
+
+    if (srcCv.width !== synthW || srcCv.height !== synthH) {
+      srcCv.width = synthW;
+      srcCv.height = synthH;
     }
     srcCtx.globalCompositeOperation = 'source-over';
     srcCtx.globalAlpha = 1;
     srcCtx.fillStyle = post.bgColor || '#000000';
-    srcCtx.fillRect(0, 0, rw, rh);
+    srcCtx.fillRect(0, 0, synthW, synthH);
 
-    layers.forEach((L) => {
-      if (!L.on) return;
-      renderLayer(L, rw, rh, pxScale);
+    useVectorText = false;
+    for (let i = 0; i < layers.length; i++) {
+      const L = layers[i];
+      if (!L.on) continue;
+      renderLayer(L, synthW, synthH, pxScale);
       srcCtx.globalAlpha = L.eff.opacity / 100;
       srcCtx.globalCompositeOperation = L.blend;
       srcCtx.drawImage(L.cv, 0, 0);
-    });
+    }
     srcCtx.globalAlpha = 1;
     srcCtx.globalCompositeOperation = 'source-over';
 
-    targetCtx.globalCompositeOperation = 'source-over';
-    targetCtx.globalAlpha = 1;
-    targetCtx.drawImage(srcCv, 0, 0, cw, ch);
-    postRenderer.render(targetCtx, srcCv, cw, ch, post, colScale, skipGlow);
+    /* PostFX corre en un buffer de salida limpio (<= 1280px escritorio, <= 640px móvil) */
+    const postScaleCap = lite ? 1.0 : (post.postMode === 'dither' ? 0.5 : 0.67);
+    const outScale = clamp(postScaleCap * tier.res, 0.36, 1.0);
+    const outW = Math.max(lite ? 256 : 480, Math.round((cw * outScale) / 2) * 2);
+    const outH = Math.max(lite ? 144 : 270, Math.round((ch * outScale) / 2) * 2);
+
+    const postColScale = clamp(
+      tier.post * (lite ? 0.68 : (activeLayerCount >= 3 ? 0.78 : 0.92)),
+      0.32,
+      1.0
+    );
+    const skipGlow = !tier.glow || (lite && activeLayerCount >= 3 && post.postMode !== 'direct');
+
+    if (outW === cw && outH === ch) {
+      targetCtx.globalCompositeOperation = 'source-over';
+      targetCtx.globalAlpha = 1;
+      targetCtx.drawImage(srcCv, 0, 0, cw, ch);
+      postRenderer.render(targetCtx, srcCv, cw, ch, post, postColScale, skipGlow, lite, true);
+    } else {
+      if (postCv.width !== outW || postCv.height !== outH) {
+        postCv.width = outW;
+        postCv.height = outH;
+      }
+      postCtx.globalCompositeOperation = 'source-over';
+      postCtx.globalAlpha = 1;
+      postCtx.drawImage(srcCv, 0, 0, outW, outH);
+      postRenderer.render(postCtx, srcCv, outW, outH, post, postColScale, skipGlow, lite, true);
+      targetCtx.globalCompositeOperation = 'source-over';
+      targetCtx.globalAlpha = 1;
+      targetCtx.imageSmoothingEnabled = post.postMode !== 'dither';
+      targetCtx.drawImage(postCv, 0, 0, cw, ch);
+      targetCtx.imageSmoothingEnabled = true;
+    }
   }
 
   /* ---------- CAPTURA HD EXACTA DIRECTA DESDE CÓDIGO (FRAME CONGELADO) ---------- */
@@ -482,12 +727,16 @@
     tmpCtx.fillRect(0, 0, ew, eh);
 
     const prevW = W, prevH = H, prevScale = PX_SCALE, prevPrng = activePrng, prevGL = activeGL, prevGN = activeGN;
+    const prevVec = useVectorText, prevDens = fxDensityScale, prevMaxCells = maxFieldCells;
     W = ew;
     H = eh;
     PX_SCALE = Math.min(ew / 1280, eh / 720);
     activeGL = snap.gl;
     activeGN = snap.gl.length || 1;
     activeFont = PostFX.fontStack(snap.post.font);
+    useVectorText = true;
+    fxDensityScale = 1;
+    maxFieldCells = 9500;
 
     const expLayerCv = document.createElement('canvas');
     expLayerCv.width = ew;
@@ -540,13 +789,14 @@
     });
 
     W = prevW; H = prevH; PX_SCALE = prevScale; activePrng = prevPrng; activeGL = prevGL; activeGN = prevGN;
+    useVectorText = prevVec; fxDensityScale = prevDens; maxFieldCells = prevMaxCells;
     tmpCtx.globalAlpha = 1;
     tmpCtx.globalCompositeOperation = 'source-over';
 
     outCtx.globalCompositeOperation = 'source-over';
     outCtx.globalAlpha = 1;
     outCtx.drawImage(tmpCv, 0, 0);
-    exportPostRenderer.render(outCtx, tmpCv, ew, eh, snap.post, Math.max(1, PX_SCALE * 0.9), false);
+    exportPostRenderer.render(outCtx, tmpCv, ew, eh, snap.post, Math.max(1, PX_SCALE * 0.9), false, false);
     return outCv;
   }
 
@@ -756,6 +1006,7 @@
     });
     $$('.matrix-body .mpane').forEach((p) => { p.hidden = p.id !== 'mpane-' + tab; });
     if (tab === 'tl') setTimeout(redrawAll, 0);
+    if (tab === 'lfo') setTimeout(() => drawLfoScope(true), 0);
   }
   $('#matrixTabs').onclick = (e) => {
     const b = e.target.closest('button');
@@ -1198,18 +1449,26 @@
     $('#lfoTargetSel').value = l.target;
     lfoRateKnob.setValue(l.rate);
     lfoDepthKnob.setValue(l.depth);
+    drawLfoScope(true);
   }
 
-  function drawLfoScope() {
+  let lfoScopeCtx = null;
+  function drawLfoScope(force = false) {
     const c = $('#lfoScope');
-    if (!c || c.offsetParent === null) return;
+    if (!c) return;
+    const pane = $('#mpane-lfo');
+    if (pane && pane.hidden) return;
+    const l = lfos[selLfo];
+    if (!force && (!l || !l.on)) return;
     const w = c.clientWidth, h = c.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    if (c.width !== w * dpr || c.height !== h * dpr) {
-      c.width = w * dpr; c.height = h * dpr;
+    const dpr = isLiteActive() ? 1 : Math.min(devicePixelRatio || 1, 2);
+    const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+    if (c.width !== cw || c.height !== ch) {
+      c.width = cw; c.height = ch;
     }
-    const g = c.getContext('2d');
+    if (!lfoScopeCtx) lfoScopeCtx = c.getContext('2d');
+    const g = lfoScopeCtx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
@@ -1217,11 +1476,12 @@
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
 
-    const l = lfos[selLfo], save = l.ph;
+    const save = l.ph;
+    const step = isLiteActive() ? 4 : 2;
     g.strokeStyle = l.on ? '#30d158' : '#636366';
     g.lineWidth = 2;
     g.beginPath();
-    for (let x = 0; x <= w; x += 2) {
+    for (let x = 0; x <= w; x += step) {
       l.ph = x / w;
       const y = h / 2 - lfoVal(l) * (h / 2 - 6);
       x ? g.lineTo(x, y) : g.moveTo(x, y);
@@ -1452,8 +1712,22 @@
   $('#fpsSeg').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    fpsManual = true;
     fps = +b.dataset.fps;
+    paceDiv = 1;
     $$('#fpsSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  };
+  $('#bLite').onclick = () => {
+    const next = !isLiteActive();
+    liteManual = next;
+    govTier = 0;
+    paceDiv = 1;
+    if (!fpsManual) {
+      fps = next ? 30 : 60;
+      $$('#fpsSeg button').forEach((x) => x.classList.toggle('on', +x.dataset.fps === fps));
+    }
+    fit();
+    msg(next ? 'Modo Lite activado (ultra liviano)' : 'Modo HD activado');
   };
 
   /* ---------- presets / random / proyecto / export HD ---------- */
@@ -1524,6 +1798,7 @@
       symmetries: PostFX.SYMMETRIES.map((x) => x[0]),
       layers: layers.map((L) => ({ auto: L.auto, fx: L.fx })),
       duration: dur,
+      lite: isLiteActive(),
     });
     currentPreset = '';
     $('#data').value = r.data;
@@ -1714,8 +1989,9 @@
     const ta = $('#mText'), img = $('#mImg');
     if (kind === 'frame') {
       const snap = createFrozenSnapshot();
-      const ew = snap.refW;
-      const eh = snap.refH;
+      const aspect = snap.refW / (snap.refH || 1);
+      const ew = aspect >= 1 ? Math.max(1920, snap.refW) : 1080;
+      const eh = aspect >= 1 ? Math.round(ew / aspect) : clamp(Math.round(ew / aspect), 1080, 1920);
       const outCv = renderFrozenHD(snap, ew, eh);
       const dataUrl = outCv.toDataURL('image/png');
 
@@ -1802,6 +2078,9 @@
   });
   $('#data').addEventListener('input', (e) => parseData(e.target.value));
 
+  /* Sincronizar botón FPS inicial (30 fps automático en móvil lite, 60 fps en escritorio) */
+  $$('#fpsSeg button').forEach((x) => x.classList.toggle('on', +x.dataset.fps === fps));
+
   parseData($('#data').value);
   buildPostAndOpticsUI();
   buildLayerKnobs();
@@ -1814,11 +2093,26 @@
   fit();
   redrawAll();
 
-  let last = 0, ema = 0, acc = 0, dynScale = 1, skipGlowNext = false;
+  /* Cachear referencias DOM para evitar querySelector a 60Hz */
+  const elClock = $('#clock');
+  const elPlayhead = $('#playhead');
+  const elTlPane = $('#mpane-tl');
+  const elLoad = $('#load');
+  const elCpuBox = elLoad.parentElement;
+  const elCpuBar = $('#cpuBar');
+  const elHud = $('#hud');
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) last = performance.now();
+  });
+
+  let last = 0, ema = 0, acc = 0, uiAcc = 0, lastClockTxt = '';
   function frame(ts) {
     requestAnimationFrame(frame);
     if (!W || !H) return;
-    const iv = 1000 / fps, el = ts - last;
+    const effFps = Math.max(15, Math.round(fps / paceDiv));
+    const iv = 1000 / effFps;
+    const el = ts - last;
     if (el < iv - 1) return;
     last = ts - (el % iv);
     const dt = Math.min(el / 1000, 0.1);
@@ -1833,45 +2127,71 @@
       applyAuto(time);
     }
     computeEff(dt);
-    layers.forEach((L) => {
+    for (let i = 0; i < layers.length; i++) {
+      const L = layers[i];
       const R_ = L.eff;
       L.t += (dt * R_.speed) / 100 * 2.5;
       L.hp += dt * R_.cycle * 2.4;
       L.rot += (dt * R_.rotation) / 100 * 1.5;
-    });
-
-    renderSceneTo(ctx, masterCv, masterCtx, W, H, dynScale, skipGlowNext);
-
-    const cost = performance.now() - t0;
-    ema = ema * 0.85 + cost * 0.15;
-    const ratio = ema / iv;
-    if (ratio > 1.35) {
-      dynScale = Math.max(0.42, +(dynScale * 0.86).toFixed(2));
-      skipGlowNext = ratio > 1.5;
-    } else if (ratio < 0.85) {
-      dynScale = Math.min(1, +(dynScale + 0.02).toFixed(2));
-      skipGlowNext = false;
     }
 
-    syncLayerKnobs();
-    $('#clock').textContent = fmt(time);
-    $('#playhead').style.setProperty('--ph', time / dur);
-    lanes.forEach((l) => { if (l.dirty) { l.dirty = false; drawLane(l); } });
-    drawLfoScope();
+    renderSceneTo(ctx, masterCv, masterCtx, W, H);
 
-    if (ts - acc > 140) {
+    const cost = performance.now() - t0;
+    /* Ataque rápido ante picos, recuperación suave para no oscilar */
+    ema = cost > ema ? ema * 0.55 + cost * 0.45 : ema * 0.88 + cost * 0.12;
+    const ratio = ema / iv;
+    const spike = cost / iv;
+
+    /* Gobernador por niveles con histéresis + pacing adaptativo (mantiene CPU < 200% incluso en móvil) */
+    if ((ratio > 0.92 || spike > 1.35) && ts - lastTierChange > 260) {
+      if (govTier < QUALITY_TIERS.length - 1) {
+        govTier++;
+        lastTierChange = ts;
+      } else if (paceDiv < 2 && (ratio > 1.15 || spike > 1.5)) {
+        paceDiv = 2;
+        lastTierChange = ts;
+      }
+    } else if (ratio < 0.48 && ts - lastTierChange > 2400) {
+      if (paceDiv > 1) {
+        paceDiv = 1;
+        lastTierChange = ts;
+      } else if (govTier > 0) {
+        govTier--;
+        lastTierChange = ts;
+      }
+    }
+
+    /* UI a ~20Hz y solo si es visible (cero DOM thrashing) */
+    if (ts - uiAcc >= 50) {
+      uiAcc = ts;
+      syncLayerKnobs();
+      if (!elTlPane.hidden) {
+        const clk = fmt(time);
+        if (clk !== lastClockTxt) {
+          elClock.textContent = clk;
+          lastClockTxt = clk;
+        }
+        elPlayhead.style.setProperty('--ph', time / dur);
+        for (let i = 0; i < lanes.length; i++) {
+          if (lanes[i].dirty) { lanes[i].dirty = false; drawLane(lanes[i]); }
+        }
+      }
+      drawLfoScope(false);
+    }
+
+    if (ts - acc > 180) {
       acc = ts;
       const pct = Math.round(ratio * 100);
-      const ld = $('#load');
-      ld.textContent = pct + '%';
-      const cpuBox = ld.parentElement;
-      cpuBox.classList.toggle('warn', pct >= 60 && pct <= 90);
-      cpuBox.classList.toggle('hot', pct > 90);
-      $('#cpuBar').style.width = clamp(pct, 0, 100) + '%';
+      elLoad.textContent = pct + '%';
+      elCpuBox.classList.toggle('warn', pct >= 60 && pct <= 90);
+      elCpuBox.classList.toggle('hot', pct > 90);
+      elCpuBar.style.width = clamp(pct, 0, 100) + '%';
 
       const activeNames = layers.filter((L) => L.on).map((L) => 'L' + (L.i + 1) + ' ' + FXNAME[L.effect]).join(' + ') || 'SIN CAPAS';
       const postTag = post.postMode === 'direct' ? (post.paletteOn ? post.palette : 'DIRECTO') : post.postMode.toUpperCase();
-      $('#hud').textContent = `${activeNames} · ${postTag} · ${W}×${H} · ${stageModeLabel} · ${fps}fps`;
+      const tierTag = govTier > 0 ? ` · T${govTier}` : '';
+      elHud.textContent = `${activeNames} · ${postTag} · ${W}×${H} · ${stageModeLabel}${tierTag} · ${effFps}fps`;
     }
   }
   requestAnimationFrame(frame);

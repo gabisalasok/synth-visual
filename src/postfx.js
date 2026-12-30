@@ -595,6 +595,10 @@
     let sampleCtx = null;
     let paintCv = null;
     let paintCtx = null;
+    let paintImg = null;
+    let paintBuf32 = null;
+    let paintW = 0;
+    let paintH = 0;
     let symCv = null;
     let symCtx = null;
     let atlasCv = null;
@@ -602,18 +606,51 @@
     let atlasKey = '';
     let atlasCellW = 0;
     let atlasCellH = 0;
+    let gradAtlasCv = null;
+    let gradAtlasCtx = null;
+    let gradAtlasKey = '';
+    let gradCellW = 0;
+    let gradCellH = 0;
+    let bmpMaskCv = null;
+    let bmpMaskCtx = null;
+    let bmpMaskKey = '';
+    let bmpMasks = null;
+    let bmpGw = 10;
+    let bmpGh = 16;
+    let asciiOutCv = null;
+    let asciiOutCtx = null;
+    let asciiOutImg = null;
+    let asciiOutBuf32 = null;
+    let asciiOutW = 0;
+    let asciiOutH = 0;
+    let glowCv = null;
+    let glowCtx = null;
+    let glowCv2 = null;
+    let glowCtx2 = null;
+    let vigCv = null;
+    let vigKey = '';
+    let scanCv = null;
+    let scanPat = null;
+    let scanPatCtx = null;
+    let scanKey = '';
+    let grainPat = null;
+    let grainPatCtx = null;
     let noiseTile = null;
 
-    function ensureCanvas(ref, w, h, opts) {
-      if (!ref.cv) {
-        ref.cv = document.createElement('canvas');
-        ref.ctx = ref.cv.getContext('2d', opts);
+    function ensurePaintBuffer(cols, rows) {
+      if (!paintCv) {
+        paintCv = document.createElement('canvas');
+        paintCtx = paintCv.getContext('2d');
       }
-      if (ref.cv.width !== w || ref.cv.height !== h) {
-        ref.cv.width = w;
-        ref.cv.height = h;
+      if (paintW !== cols || paintH !== rows || !paintImg) {
+        paintCv.width = cols;
+        paintCv.height = rows;
+        paintW = cols;
+        paintH = rows;
+        paintImg = paintCtx.createImageData(cols, rows);
+        paintBuf32 = new Uint32Array(paintImg.data.buffer);
       }
-      return ref;
+      return paintBuf32;
     }
 
     function getNoiseTile() {
@@ -631,6 +668,43 @@
       }
       x.putImageData(im, 0, 0);
       return noiseTile;
+    }
+
+    function getVignetteCanvas(vigPct) {
+      const q = Math.round(vigPct);
+      const key = String(q);
+      if (vigCv && vigKey === key) return vigCv;
+      if (!vigCv) {
+        vigCv = document.createElement('canvas');
+        vigCv.width = 256;
+        vigCv.height = 256;
+      }
+      const g = vigCv.getContext('2d');
+      g.clearRect(0, 0, 256, 256);
+      const gr = g.createRadialGradient(128, 128, 76, 128, 128, 181);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, `rgba(0,0,0,${(q / 100) * 0.85})`);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 256, 256);
+      vigKey = key;
+      return vigCv;
+    }
+
+    function getScanPattern(ctx, pitch, scanPct) {
+      const alpha = Math.round((scanPct / 100) * 52) / 100;
+      const key = `${pitch}|${alpha}`;
+      if (scanPat && scanPatCtx === ctx && scanKey === key) return scanPat;
+      if (!scanCv) scanCv = document.createElement('canvas');
+      scanCv.width = 4;
+      scanCv.height = pitch * 2;
+      const g = scanCv.getContext('2d');
+      g.clearRect(0, 0, 4, pitch * 2);
+      g.fillStyle = `rgba(0,0,0,${alpha})`;
+      g.fillRect(0, 0, 4, pitch);
+      scanPat = ctx.createPattern(scanCv, 'repeat');
+      scanPatCtx = ctx;
+      scanKey = key;
+      return scanPat;
     }
 
     function prepareSource(srcCanvas, W, H, S) {
@@ -746,16 +820,7 @@
 
     function paintDither(ctx, W, H, cols, rows, S) {
       const q = ditherQ(pool.adjL, cols, rows, S, pool);
-      if (!paintCv) {
-        paintCv = document.createElement('canvas');
-        paintCtx = paintCv.getContext('2d');
-      }
-      if (paintCv.width !== cols || paintCv.height !== rows) {
-        paintCv.width = cols;
-        paintCv.height = rows;
-      }
-      const im = paintCtx.createImageData(cols, rows);
-      const buf32 = new Uint32Array(im.data.buffer);
+      const buf32 = ensurePaintBuffer(cols, rows);
       const lut = pool.lut;
       const lut32 = pool.lut32;
       const mix = S.mix / 100;
@@ -779,23 +844,14 @@
         }
       }
 
-      paintCtx.putImageData(im, 0, 0);
+      paintCtx.putImageData(paintImg, 0, 0);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(paintCv, 0, 0, W, H);
       ctx.imageSmoothingEnabled = true;
     }
 
     function paintDirectTone(ctx, W, H, cols, rows, S) {
-      if (!paintCv) {
-        paintCv = document.createElement('canvas');
-        paintCtx = paintCv.getContext('2d');
-      }
-      if (paintCv.width !== cols || paintCv.height !== rows) {
-        paintCv.width = cols;
-        paintCv.height = rows;
-      }
-      const im = paintCtx.createImageData(cols, rows);
-      const buf32 = new Uint32Array(im.data.buffer);
+      const buf32 = ensurePaintBuffer(cols, rows);
       const n = cols * rows;
       const { adjL, baseL, R, G, B, lut, lut32 } = pool;
 
@@ -826,14 +882,14 @@
         }
       }
 
-      paintCtx.putImageData(im, 0, 0);
+      paintCtx.putImageData(paintImg, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(paintCv, 0, 0, W, H);
     }
 
     function getAsciiAtlas(ramp, cw, ch, fontName, color) {
-      const cellW = Math.max(6, Math.ceil(cw));
-      const cellH = Math.max(6, Math.ceil(ch));
+      const cellW = Math.min(48, Math.max(8, Math.ceil(cw)));
+      const cellH = Math.min(64, Math.max(8, Math.ceil(ch)));
       const key = `${ramp.join('')}|${cellW}x${cellH}|${fontName}|${color}`;
       if (atlasKey === key && atlasCv) return atlasCv;
 
@@ -858,7 +914,174 @@
       return atlasCv;
     }
 
-    function paintAscii(ctx, W, H, cols, rows, S) {
+    function getAsciiGradAtlas(ramp, cw, ch, fontName, S) {
+      const cellW = Math.min(44, Math.max(8, Math.ceil(cw)));
+      const cellH = Math.min(58, Math.max(8, Math.ceil(ch)));
+      const stops = 8;
+      const key = `${ramp.join('')}|${cellW}x${cellH}|${fontName}|${S.sh}|${S.mid}|${S.li}|${S.useMid}`;
+      if (gradAtlasKey === key && gradAtlasCv) return gradAtlasCv;
+
+      if (!gradAtlasCv) {
+        gradAtlasCv = document.createElement('canvas');
+        gradAtlasCtx = gradAtlasCv.getContext('2d');
+      }
+      gradAtlasCv.width = Math.max(1, ramp.length * cellW);
+      gradAtlasCv.height = stops * cellH;
+      gradAtlasCtx.clearRect(0, 0, gradAtlasCv.width, gradAtlasCv.height);
+      gradAtlasCtx.font = `${Math.max(5, cellH * 0.94)}px ${fontStack(fontName)}`;
+      gradAtlasCtx.textAlign = 'center';
+      gradAtlasCtx.textBaseline = 'middle';
+      const lut = pool.lut;
+      for (let row = 0; row < stops; row++) {
+        const k = Math.round((row / (stops - 1)) * 255) * 3;
+        gradAtlasCtx.fillStyle = `rgb(${lut[k]},${lut[k + 1]},${lut[k + 2]})`;
+        const py = (row + 0.54) * cellH;
+        for (let i = 0; i < ramp.length; i++) {
+          if (ramp[i] !== ' ') gradAtlasCtx.fillText(ramp[i], (i + 0.5) * cellW, py);
+        }
+      }
+      gradAtlasKey = key;
+      gradCellW = cellW;
+      gradCellH = cellH;
+      return gradAtlasCv;
+    }
+
+    function getAsciiGlyphMasks(ramp, fontName, gw, gh) {
+      const key = `${ramp.join('')}|${fontName}|${gw}x${gh}`;
+      if (bmpMaskKey === key && bmpMasks) return bmpMasks;
+      if (!bmpMaskCv) {
+        bmpMaskCv = document.createElement('canvas');
+        bmpMaskCtx = bmpMaskCv.getContext('2d', { willReadFrequently: true });
+      }
+      const totalW = Math.max(1, ramp.length * gw);
+      bmpMaskCv.width = totalW;
+      bmpMaskCv.height = gh;
+      const g = bmpMaskCtx;
+      g.clearRect(0, 0, totalW, gh);
+      g.font = `${Math.max(6, Math.round(gh * 0.92))}px ${fontStack(fontName)}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#ffffff';
+      const py = gh * 0.54;
+      for (let i = 0; i < ramp.length; i++) {
+        if (ramp[i] !== ' ') g.fillText(ramp[i], (i + 0.5) * gw, py);
+      }
+      const data = g.getImageData(0, 0, totalW, gh).data;
+      const cellPixels = gw * gh;
+      bmpMasks = new Uint8Array(ramp.length * cellPixels);
+      for (let c = 0; c < ramp.length; c++) {
+        const dstBase = c * cellPixels;
+        const xOff = c * gw;
+        for (let y = 0; y < gh; y++) {
+          const srcRow = (y * totalW + xOff) * 4;
+          const dstRow = dstBase + y * gw;
+          for (let x = 0; x < gw; x++) {
+            bmpMasks[dstRow + x] = data[srcRow + x * 4 + 3];
+          }
+        }
+      }
+      bmpMaskKey = key;
+      bmpGw = gw;
+      bmpGh = gh;
+      return bmpMasks;
+    }
+
+    function paintAsciiBitmap(ctx, W, H, cols, rows, S, isLite) {
+      const ramp = Array.from(getRamp(S));
+      const len = cols * rows;
+      const idx = asciiPlan(pool.adjL, len, ramp, inkLighter(S), pool.asciiIdx);
+      const gw = isLite ? 8 : 10;
+      const gh = isLite ? 13 : 16;
+      const masks = getAsciiGlyphMasks(ramp, S.font, gw, gh);
+      const bw = cols * gw;
+      const bh = rows * gh;
+
+      if (!asciiOutCv) {
+        asciiOutCv = document.createElement('canvas');
+        asciiOutCtx = asciiOutCv.getContext('2d');
+      }
+      if (asciiOutW !== bw || asciiOutH !== bh || !asciiOutImg) {
+        asciiOutCv.width = bw;
+        asciiOutCv.height = bh;
+        asciiOutW = bw;
+        asciiOutH = bh;
+        asciiOutImg = asciiOutCtx.createImageData(bw, bh);
+        asciiOutBuf32 = new Uint32Array(asciiOutImg.data.buffer);
+      }
+
+      const bg = hex2(S.sh);
+      const bgR = bg[0], bgG = bg[1], bgB = bg[2];
+      const bg32 = packRgba32(bgR, bgG, bgB, 255);
+      const buf32 = asciiOutBuf32;
+      buf32.fill(bg32);
+
+      const li = hex2(S.li);
+      const liR = li[0], liG = li[1], liB = li[2];
+      const li32 = packRgba32(liR, liG, liB, 255);
+      const mix = S.mix / 100;
+      const gradInk = !!S.gradInk;
+      const uni = !gradInk && mix === 0;
+      const lut = pool.lut;
+      const adjL = pool.adjL;
+      const pR = pool.R, pG = pool.G, pB = pool.B;
+      const cellPx = gw * gh;
+
+      for (let j = 0; j < rows; j++) {
+        const rowBase = j * cols;
+        const dstYBase = j * gh * bw;
+        for (let i = 0; i < cols; i++) {
+          const p = rowBase + i;
+          const k = idx[p];
+          const ch = ramp[k];
+          if (!ch || ch === ' ') continue;
+
+          let fr = liR, fg = liG, fb = liB, fg32 = li32;
+          if (!uni) {
+            if (gradInk) {
+              const lk = ((adjL[p] * 255) | 0) * 3;
+              fr = lut[lk]; fg = lut[lk + 1]; fb = lut[lk + 2];
+            }
+            if (mix > 0) {
+              fr = (fr + (pR[p] - fr) * mix) | 0;
+              fg = (fg + (pG[p] - fg) * mix) | 0;
+              fb = (fb + (pB[p] - fb) * mix) | 0;
+            }
+            fg32 = packRgba32(fr, fg, fb, 255);
+          }
+
+          const dR = fr - bgR, dG = fg - bgG, dB = fb - bgB;
+          let mo = k * cellPx;
+          let dstRow = dstYBase + i * gw;
+          for (let gy = 0; gy < gh; gy++) {
+            for (let gx = 0; gx < gw; gx++) {
+              const a = masks[mo++];
+              if (a < 20) continue;
+              if (a > 235) {
+                buf32[dstRow + gx] = fg32;
+              } else {
+                buf32[dstRow + gx] = packRgba32(
+                  bgR + ((dR * a) >> 8),
+                  bgG + ((dG * a) >> 8),
+                  bgB + ((dB * a) >> 8),
+                  255
+                );
+              }
+            }
+            dstRow += bw;
+          }
+        }
+      }
+
+      asciiOutCtx.putImageData(asciiOutImg, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(asciiOutCv, 0, 0, W, H);
+    }
+
+    function paintAscii(ctx, W, H, cols, rows, S, isLite, fastBitmap) {
+      if (fastBitmap) {
+        paintAsciiBitmap(ctx, W, H, cols, rows, S, isLite);
+        return;
+      }
       const ramp = Array.from(getRamp(S));
       const len = cols * rows;
       const idx = asciiPlan(pool.adjL, len, ramp, inkLighter(S), pool.asciiIdx);
@@ -880,6 +1103,27 @@
             const c = ramp[k];
             if (!c || c === ' ') continue;
             ctx.drawImage(atlas, k * aw, 0, aw, ah, i * cw, dy, cw, ch);
+          }
+        }
+        return;
+      }
+
+      /* Modo gradiente de tinta o modo lite: 100% GPU atlas sin fillText por celda */
+      if (mix === 0 || isLite) {
+        const atlas = getAsciiGradAtlas(ramp, cw, ch, S.font, S);
+        const aw = gradCellW;
+        const ah = gradCellH;
+        const adjL = pool.adjL;
+        for (let j = 0; j < rows; j++) {
+          const rowBase = j * cols;
+          const dy = j * ch;
+          for (let i = 0; i < cols; i++) {
+            const p = rowBase + i;
+            const k = idx[p];
+            const c = ramp[k];
+            if (!c || c === ' ') continue;
+            const stop = Math.min(7, (adjL[p] * 8) | 0);
+            ctx.drawImage(atlas, k * aw, stop * ah, aw, ah, i * cw, dy, cw, ch);
           }
         }
         return;
@@ -910,7 +1154,7 @@
       }
     }
 
-    function paintHalftone(ctx, W, H, cols, rows, S) {
+    function paintHalftone(ctx, W, H, cols, rows, S, isLite) {
       const cs = W / cols;
       const th = (S.rot * Math.PI) / 180;
       const co = Math.cos(th);
@@ -930,11 +1174,67 @@
       const colsOverW = cols / W;
       const rowsOverH = rows / H;
 
-      let lastRgb = -1;
       if (uni) {
         ctx.fillStyle = S.li;
         ctx.beginPath();
+        for (let j = -nm; j <= nm; j++) {
+          const ly = j * cs;
+          const baseX = cx - ly * si;
+          const baseY = cy + ly * co;
+          for (let i = -nm; i <= nm; i++) {
+            const lx = i * cs;
+            const x = baseX + lx * co;
+            const y = baseY + lx * si;
+            if (x < -cs || y < -cs || x > wLimit || y > hLimit) continue;
+            const gx = clamp((x * colsOverW) | 0, 0, cols - 1);
+            const gy = clamp((y * rowsOverH) | 0, 0, rows - 1);
+            const p = gy * cols + gx;
+            const d = lighter ? pool.adjL[p] : 1 - pool.adjL[p];
+            if (d < 0.03) continue;
+            addShape(ctx, S.shape, x, y, cs, d, gain, th);
+          }
+        }
+        ctx.fill();
+        return;
       }
+
+      /* Agrupado por lotes de color: reduce cientos de ctx.fill() a <= 12 pasadas */
+      if (mix === 0 || isLite) {
+        const stops = 10;
+        const buckets = Array.from({ length: stops }, () => []);
+        for (let j = -nm; j <= nm; j++) {
+          const ly = j * cs;
+          const baseX = cx - ly * si;
+          const baseY = cy + ly * co;
+          for (let i = -nm; i <= nm; i++) {
+            const lx = i * cs;
+            const x = baseX + lx * co;
+            const y = baseY + lx * si;
+            if (x < -cs || y < -cs || x > wLimit || y > hLimit) continue;
+            const gx = clamp((x * colsOverW) | 0, 0, cols - 1);
+            const gy = clamp((y * rowsOverH) | 0, 0, rows - 1);
+            const p = gy * cols + gx;
+            const d = lighter ? pool.adjL[p] : 1 - pool.adjL[p];
+            if (d < 0.03) continue;
+            const bi = Math.min(stops - 1, (pool.adjL[p] * stops) | 0);
+            buckets[bi].push(x, y, d);
+          }
+        }
+        for (let b = 0; b < stops; b++) {
+          const pts = buckets[b];
+          if (!pts.length) continue;
+          const k = Math.round((b / (stops - 1)) * 255) * 3;
+          ctx.fillStyle = `rgb(${lut[k]},${lut[k + 1]},${lut[k + 2]})`;
+          ctx.beginPath();
+          for (let m = 0; m < pts.length; m += 3) {
+            addShape(ctx, S.shape, pts[m], pts[m + 1], cs, pts[m + 2], gain, th);
+          }
+          ctx.fill();
+        }
+        return;
+      }
+
+      const map = new Map();
       for (let j = -nm; j <= nm; j++) {
         const ly = j * cs;
         const baseX = cx - ly * si;
@@ -949,66 +1249,84 @@
           const p = gy * cols + gx;
           const d = lighter ? pool.adjL[p] : 1 - pool.adjL[p];
           if (d < 0.03) continue;
-
-          if (!uni) {
-            const rgb = computeCellRgb(pool, p, lut, liRgb, gradInk, mix);
-            if (rgb !== lastRgb) {
-              if (lastRgb !== -1) ctx.fill();
-              lastRgb = rgb;
-              ctx.fillStyle = `rgb(${(rgb >> 16) & 255},${(rgb >> 8) & 255},${rgb & 255})`;
-              ctx.beginPath();
-            }
-          }
-          addShape(ctx, S.shape, x, y, cs, d, gain, th);
+          const raw = computeCellRgb(pool, p, lut, liRgb, gradInk, mix);
+          const rgb = (((raw >> 16) & 224) << 16) | (((raw >> 8) & 224) << 8) | (raw & 224);
+          let arr = map.get(rgb);
+          if (!arr) { arr = []; map.set(rgb, arr); }
+          arr.push(x, y, d);
         }
       }
-      if (uni || lastRgb !== -1) ctx.fill();
+      for (const [rgb, pts] of map.entries()) {
+        ctx.fillStyle = `rgb(${(rgb >> 16) & 255},${(rgb >> 8) & 255},${rgb & 255})`;
+        ctx.beginPath();
+        for (let m = 0; m < pts.length; m += 3) {
+          addShape(ctx, S.shape, pts[m], pts[m + 1], cs, pts[m + 2], gain, th);
+        }
+        ctx.fill();
+      }
     }
 
     function applyOverlays(ctx, W, H, S, srcCanvas, skipGlow = false) {
+      /* Glow GPU por submuestreo bilineal: elimina ctx.filter (hasta 30x más liviano en móvil/Safari) */
       if (S.glow > 0 && srcCanvas && !skipGlow) {
+        const gw = Math.max(48, Math.min(200, Math.round(W / 8)));
+        const gh = Math.max(27, Math.min(200, Math.round(H / 8)));
+        if (!glowCv) {
+          glowCv = document.createElement('canvas');
+          glowCtx = glowCv.getContext('2d');
+          glowCv2 = document.createElement('canvas');
+          glowCtx2 = glowCv2.getContext('2d');
+        }
+        if (glowCv.width !== gw || glowCv.height !== gh) {
+          glowCv.width = gw;
+          glowCv.height = gh;
+          glowCv2.width = Math.max(24, gw >> 1);
+          glowCv2.height = Math.max(16, gh >> 1);
+        }
+        glowCtx.clearRect(0, 0, gw, gh);
+        glowCtx.imageSmoothingEnabled = true;
+        glowCtx.drawImage(srcCanvas, 0, 0, gw, gh);
+
+        let bloomSrc = glowCv;
+        if (S.glow >= 35) {
+          glowCtx2.clearRect(0, 0, glowCv2.width, glowCv2.height);
+          glowCtx2.imageSmoothingEnabled = true;
+          glowCtx2.drawImage(glowCv, 0, 0, glowCv2.width, glowCv2.height);
+          bloomSrc = glowCv2;
+        }
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = (S.glow / 100) * 0.55;
-        ctx.filter = `blur(${Math.max(2, Math.round((S.glow / 100) * 14))}px)`;
-        ctx.drawImage(srcCanvas, 0, 0, W, H);
+        ctx.globalAlpha = (S.glow / 100) * 0.62;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(bloomSrc, 0, 0, W, H);
         ctx.restore();
       }
       if (S.scan > 0) {
         const p = Math.max(2, Math.round(W / 320));
-        ctx.fillStyle = `rgba(0,0,0,${(S.scan / 100) * 0.52})`;
-        ctx.beginPath();
-        for (let y = 0; y < H; y += p * 2) ctx.rect(0, y, W, p);
-        ctx.fill();
+        ctx.fillStyle = getScanPattern(ctx, p, S.scan);
+        ctx.fillRect(0, 0, W, H);
       }
       if (S.grain > 0) {
         const tile = getNoiseTile();
+        if (!grainPat || grainPatCtx !== ctx) {
+          grainPat = ctx.createPattern(tile, 'repeat');
+          grainPatCtx = ctx;
+        }
         const k = Math.max(1, W / 900);
         ctx.save();
         ctx.globalCompositeOperation = 'overlay';
         ctx.globalAlpha = (S.grain / 100) * 0.6;
         ctx.scale(k, k);
-        ctx.fillStyle = ctx.createPattern(tile, 'repeat');
+        ctx.fillStyle = grainPat;
         ctx.fillRect(0, 0, W / k + 1, H / k + 1);
         ctx.restore();
       }
       if (S.vig > 0) {
-        const gr = ctx.createRadialGradient(
-          W / 2,
-          H / 2,
-          Math.min(W, H) * 0.3,
-          W / 2,
-          H / 2,
-          Math.hypot(W, H) / 2
-        );
-        gr.addColorStop(0, 'rgba(0,0,0,0)');
-        gr.addColorStop(1, `rgba(0,0,0,${(S.vig / 100) * 0.85})`);
-        ctx.fillStyle = gr;
-        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(getVignetteCanvas(S.vig), 0, 0, W, H);
       }
     }
 
-    function render(dstCtx, srcCanvas, W, H, S, colScale = 1, skipGlow = false) {
+    function render(dstCtx, srcCanvas, W, H, S, colScale = 1, skipGlow = false, isLite = false, fastLive = false) {
       const prepared = prepareSource(srcCanvas, W, H, S);
       const mode = S.postMode || 'direct';
       const needsRaster =
@@ -1026,16 +1344,20 @@
         return;
       }
 
+      const maxCols = isLite
+        ? { direct: 120, dither: 136, ascii: 52, halftone: 46 }[mode]
+        : { direct: 200, dither: 360, ascii: 180, halftone: 160 }[mode];
       const rawCols =
         mode === 'direct'
-          ? Math.min(220, Math.max(84, Math.round(W * 0.32 * colScale)))
-          : Math.round((S.cols[mode] || 120) * colScale);
+          ? Math.min(maxCols, Math.max(64, Math.round(W * 0.28 * colScale)))
+          : Math.min(maxCols, Math.round((S.cols[mode] || 120) * colScale));
       const cols = clamp(rawCols, 16, 900);
       const a = mode === 'ascii' ? ASPECT : 1;
       const rows = Math.max(1, Math.round((cols * H) / W / a));
 
       sample(prepared, cols, rows);
-      adjustLuminance(pool.baseL, pool.adjL, cols, rows, S, pool);
+      const effS = isLite && S.blur > 2 ? { ...S, blur: 2 } : S;
+      adjustLuminance(pool.baseL, pool.adjL, cols, rows, effS, pool);
       buildLut(S, pool.lut, pool.lut32);
 
       dstCtx.globalCompositeOperation = 'source-over';
@@ -1044,8 +1366,8 @@
       dstCtx.fillRect(0, 0, W, H);
 
       if (mode === 'dither') paintDither(dstCtx, W, H, cols, rows, S);
-      else if (mode === 'ascii') paintAscii(dstCtx, W, H, cols, rows, S);
-      else if (mode === 'halftone') paintHalftone(dstCtx, W, H, cols, rows, S);
+      else if (mode === 'ascii') paintAscii(dstCtx, W, H, cols, rows, S, isLite, fastLive);
+      else if (mode === 'halftone') paintHalftone(dstCtx, W, H, cols, rows, S, isLite);
       else paintDirectTone(dstCtx, W, H, cols, rows, S);
 
       applyOverlays(dstCtx, W, H, S, dstCtx.canvas, skipGlow);

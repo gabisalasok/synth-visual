@@ -52,7 +52,7 @@ html[data-theme="dark"] {
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { min-height: 100%; }
+html, body { min-height: 100%; max-width: 100%; overflow-x: clip; }
 body {
   background: var(--bg);
   color: var(--label);
@@ -221,6 +221,10 @@ button { cursor: pointer; border: 0; background: none; }
 #workspace {
   display: grid;
   gap: 12px;
+  min-width: 0;
+}
+#workspace > *, .hw-card, .hw-strip, .oled-box, .mpane, .matrix-body {
+  min-width: 0;
 }
 
 /* ---------- 1. STAGE ON TOP + OVERLAY CONTROLS ABOVE PREVIEW ---------- */

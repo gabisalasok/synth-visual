@@ -199,6 +199,10 @@
     let modVal = value;
     let grabY = null;
     let startVal = value;
+    let lastRenderedCur = NaN;
+    let lastRenderedMod = NaN;
+    let lastModded = false;
+    let lastSlotMask = -1;
 
     const snap = (v) => {
       const clamped = clamp(v, min, max);
@@ -208,15 +212,25 @@
 
     const render = () => {
       const span = max - min || 1;
-      const p = clamp((cur - min) / span, 0, 1);
-      const m = clamp((modVal - min) / span, 0, 1);
-      const angle = -135 + p * 270;
-      cap.style.transform = `rotate(${angle.toFixed(1)}deg)`;
-      valArc.setAttribute('stroke-dasharray', `${(p * ARC_LEN).toFixed(2)} 200`);
-      modArc.setAttribute('stroke-dasharray', `${(m * ARC_LEN).toFixed(2)} 200`);
-      rootEl.classList.toggle('modded', Math.abs(modVal - cur) > step * 0.5);
-      valEl.textContent = format(cur);
-      rootEl.setAttribute('aria-valuenow', String(cur));
+      if (cur !== lastRenderedCur) {
+        const p = clamp((cur - min) / span, 0, 1);
+        const angle = -135 + p * 270;
+        cap.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+        valArc.setAttribute('stroke-dasharray', `${(p * ARC_LEN).toFixed(2)} 200`);
+        valEl.textContent = format(cur);
+        rootEl.setAttribute('aria-valuenow', String(cur));
+        lastRenderedCur = cur;
+      }
+      if (modVal !== lastRenderedMod) {
+        const m = clamp((modVal - min) / span, 0, 1);
+        modArc.setAttribute('stroke-dasharray', `${(m * ARC_LEN).toFixed(2)} 200`);
+        const isMod = Math.abs(modVal - cur) > step * 0.5;
+        if (isMod !== lastModded) {
+          rootEl.classList.toggle('modded', isMod);
+          lastModded = isMod;
+        }
+        lastRenderedMod = modVal;
+      }
     };
 
     const commit = (next) => {
@@ -276,12 +290,17 @@
     return {
       el: rootEl,
       setValue(v, mv = v) {
-        if (v === cur && mv === modVal) return;
-        cur = clamp(v, min, max);
-        modVal = clamp(mv, min, max);
+        const nc = clamp(v, min, max);
+        const nm = clamp(mv, min, max);
+        const eps = (max - min || 1) * 0.004;
+        if (nc === cur && Math.abs(nm - modVal) < eps) return;
+        cur = nc;
+        modVal = nm;
         render();
       },
       setSlots(activeMask) {
+        if (activeMask === lastSlotMask) return;
+        lastSlotMask = activeMask;
         slotBtns.forEach((b, idx) => {
           b.classList.toggle('on', !!(activeMask & (1 << idx)));
         });

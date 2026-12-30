@@ -27,11 +27,12 @@
 
   const LIMITS = {
     maxLayers: 3,
-    maxCost: 58,
+    maxCost: 52,
+    liteMaxCost: 38,
     lfoRate: [0.02, 1.2],
     lfoDepth: [5, 55],
     params: {
-      density: [15, 55],
+      density: [15, 52],
       speed: [5, 70],
       distort: [0, 90],
       rotation: [-50, 50],
@@ -44,7 +45,7 @@
       opacity: [30, 100],
     },
     post: {
-      cols: { dither: [64, 150], ascii: [24, 44], halftone: [20, 44] },
+      cols: { dither: [64, 140], ascii: [24, 42], halftone: [20, 40] },
       levels: [2, 5],
       screenP: [4, 10],
       gain: [65, 130],
@@ -115,9 +116,10 @@
     return Math.round(cost);
   }
 
-  function balanceBudget(res, lightPool, rnd) {
+  function balanceBudget(res, lightPool, rnd, budgetCap) {
+    const cap = budgetCap || LIMITS.maxCost;
     let guard = 0;
-    while (estimateCost(res) > LIMITS.maxCost && guard++ < 24) {
+    while (estimateCost(res) > cap && guard++ < 28) {
       const p = res.post;
       if (p.glow > 0) {
         p.glow = 0;
@@ -133,15 +135,20 @@
         p.grain = 0;
         continue;
       }
+      if (p.scan > 0 || (p.symmetry && p.symmetry !== 'none')) {
+        p.scan = 0;
+        p.symmetry = 'none';
+        continue;
+      }
       const onLayers = res.layers.filter((L) => L.on);
       if (onLayers.length > 2) {
         onLayers[onLayers.length - 1].on = false;
         continue;
       }
-      if (p.postMode !== 'direct' && p.cols[p.postMode] > LIMITS.post.cols[p.postMode][0] + 10) {
+      if (p.postMode !== 'direct' && p.cols[p.postMode] > LIMITS.post.cols[p.postMode][0]) {
         p.cols[p.postMode] = Math.max(
           LIMITS.post.cols[p.postMode][0],
-          Math.round(p.cols[p.postMode] * 0.78)
+          Math.floor(p.cols[p.postMode] * 0.78)
         );
         continue;
       }
@@ -152,6 +159,11 @@
       }
       if (onLayers.length > 1) {
         onLayers[onLayers.length - 1].on = false;
+        continue;
+      }
+      if (p.postMode === 'ascii' || p.postMode === 'halftone') {
+        p.postMode = 'dither';
+        p.cols.dither = LIMITS.post.cols.dither[0];
         continue;
       }
       onLayers.forEach((L) => {
@@ -269,7 +281,8 @@
       post,
     };
     const lightPool = o.effects.filter((e) => LIGHT_FX.includes(e));
-    res.estimatedCost = balanceBudget(res, lightPool.length ? lightPool : o.effects, rnd);
+    const budgetCap = o.lite ? LIMITS.liteMaxCost : LIMITS.maxCost;
+    res.estimatedCost = balanceBudget(res, lightPool.length ? lightPool : o.effects, rnd, budgetCap);
     return res;
   }
 
